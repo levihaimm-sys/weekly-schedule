@@ -51,6 +51,18 @@ function campStatus(r: CampRequestWithCandidates): CampStatus {
   return confirmedCount === 0 ? "open" : "filled";
 }
 
+// Clients that always have the same coordinator. Overrides whatever is stored on the request,
+// and pre-fills the add form.
+const DEFAULT_COORDINATOR_BY_CLIENT: Record<string, string> = {
+  טומשין: "פרי",
+  ינוקא: "גל",
+  אופק: "אורטל",
+};
+
+function coordinatorOf(r: { client_name: string | null; coordinator_name: string | null }): string | null {
+  return DEFAULT_COORDINATOR_BY_CLIENT[r.client_name?.trim() ?? ""] || r.coordinator_name?.trim() || null;
+}
+
 function formatDate(dateStr: string) {
   // dateStr is "YYYY-MM-DD" — format as DD.MM.YYYY without going through a Date object
   // (which would shift by timezone).
@@ -133,7 +145,7 @@ export function CampsManager({ requests, instructors, sessionId, isArchived }: P
     sortHe
   );
   const coordinatorOptions = (
-    Array.from(new Set(requests.map((r) => r.coordinator_name?.trim()).filter(Boolean))) as string[]
+    Array.from(new Set(requests.map((r) => coordinatorOf(r)).filter(Boolean))) as string[]
   ).sort(sortHe);
   const activityOptions = (
     Array.from(new Set(requests.map((r) => r.activity_type?.trim()).filter(Boolean))) as string[]
@@ -166,7 +178,7 @@ export function CampsManager({ requests, instructors, sessionId, isArchived }: P
     return requests.filter((r) => {
       if (areaFilter.length > 0 && !areaFilter.includes(r.area)) return false;
       if (clientFilter.length > 0 && !clientFilter.includes(r.client_name ?? "")) return false;
-      if (coordinatorFilter.length > 0 && !coordinatorFilter.includes(r.coordinator_name?.trim() ?? ""))
+      if (coordinatorFilter.length > 0 && !coordinatorFilter.includes(coordinatorOf(r) ?? ""))
         return false;
       if (instructorFilter.length > 0 && !r.candidates.some((c) => instructorFilter.includes(c.instructor_id)))
         return false;
@@ -177,7 +189,7 @@ export function CampsManager({ requests, instructors, sessionId, isArchived }: P
         const match =
           r.area.toLowerCase().includes(q) ||
           (r.client_name ?? "").toLowerCase().includes(q) ||
-          (r.coordinator_name ?? "").toLowerCase().includes(q) ||
+          (coordinatorOf(r) ?? "").toLowerCase().includes(q) ||
           (r.activity_type ?? "").toLowerCase().includes(q) ||
           (r.notes ?? "").toLowerCase().includes(q);
         if (!match) return false;
@@ -282,7 +294,15 @@ export function CampsManager({ requests, instructors, sessionId, isArchived }: P
                 <label className="text-xs text-muted-foreground">לקוח (לא חובה)</label>
                 <input
                   value={clientName}
-                  onChange={(e) => setClientName(e.target.value)}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    const prevDefault = DEFAULT_COORDINATOR_BY_CLIENT[clientName.trim()];
+                    const nextDefault = DEFAULT_COORDINATOR_BY_CLIENT[next.trim()];
+                    setClientName(next);
+                    // Pre-fill the coordinator unless the user already typed a different one.
+                    if (!coordinatorName.trim() || coordinatorName === prevDefault)
+                      setCoordinatorName(nextDefault ?? "");
+                  }}
                   placeholder="מתנ״ס דרום ת״א"
                   className="w-48 rounded-lg border border-border bg-background px-3 py-2 text-sm"
                 />
@@ -511,7 +531,7 @@ export function CampsManager({ requests, instructors, sessionId, isArchived }: P
                       )}
                     </td>
                     <td className="px-3 py-2.5 align-top text-muted-foreground whitespace-nowrap">
-                      {r.coordinator_name ?? "—"}
+                      {coordinatorOf(r) ?? "—"}
                     </td>
                     <td className="px-3 py-2.5 align-top whitespace-nowrap">{r.area}</td>
                     <td dir="ltr" className="px-3 py-2.5 align-top whitespace-nowrap">
