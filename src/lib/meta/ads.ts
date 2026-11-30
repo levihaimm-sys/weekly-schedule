@@ -8,7 +8,6 @@
 //   META_GRAPH_VERSION  - optional, defaults to v23.0
 
 const GRAPH_VERSION = process.env.META_GRAPH_VERSION || "v23.0";
-const REVALIDATE_SECONDS = 900; // numbers are refreshed at most every 15 minutes
 
 // A WhatsApp/Messenger conversation that the ad started = one "lead" for recruitment.
 export const LEAD_ACTION = "onsite_conversion.messaging_conversation_started_7d";
@@ -34,7 +33,8 @@ async function graphGet<T>(cfg: MetaConfig, path: string, params: Record<string,
 async function graphFetch<T>(cfg: MetaConfig, url: string): Promise<T> {
   const res = await fetch(url, {
     headers: { Authorization: `Bearer ${cfg.token}` },
-    next: { revalidate: REVALIDATE_SECONDS },
+    // Always live: Vercel's data cache outlives deploys and kept showing old numbers.
+    cache: "no-store",
   });
   const body = await res.json();
   if (!res.ok || body?.error) {

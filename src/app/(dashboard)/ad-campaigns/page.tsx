@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getMetaConfig, listCampaignSummaries, STATUS_LABELS, type CampaignSummary } from "@/lib/meta/ads";
-import { fmtDate, fmtIls, fmtInt, MetaSetupNotice } from "./shared";
+import { fmtDate, fmtIls, fmtInt, fmtNow, MetaSetupNotice } from "./shared";
 
 export const dynamic = "force-dynamic";
 
@@ -41,7 +41,8 @@ export default async function AdCampaignsPage() {
       <div>
         <h2 className="text-2xl font-bold md:text-3xl text-[#1C1917]">קמפייני גיוס</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          נתונים מחשבון המודעות במטא. ליד = שיחת וואטסאפ שהמודעה פתחה. מתעדכן כל 15 דקות.
+          נתונים חיים מחשבון המודעות במטא (נכון ל-{fmtNow()}). ליד = שיחת וואטסאפ שהמודעה פתחה. מטא
+          עצמה מעדכנת נתונים באיחור של עד כמה שעות.
         </p>
       </div>
 
