@@ -29,11 +29,16 @@ export function CareTable({
   deleted: initialDeleted,
   today,
   freshSince,
+  compact = false,
+  trackId = null,
 }: {
   initial: CareTask[];
   deleted: CareTask[];
   today: string;
   freshSince: string;
+  // Inside a track: just the steps, no toolbar; new steps join the track.
+  compact?: boolean;
+  trackId?: string | null;
 }) {
   const [tasks, setTasks] = useState(initial);
   const [deleted, setDeleted] = useState(initialDeleted);
@@ -49,7 +54,7 @@ export function CareTable({
     setDeleted(initialDeleted);
   }
 
-  const [groupBy, setGroupBy] = useState<GroupBy>("topic");
+  const [groupBy, setGroupBy] = useState<GroupBy>(compact ? "none" : "topic");
   const [owner, setOwner] = useState("");
   const [query, setQuery] = useState("");
   const [showDone, setShowDone] = useState(false);
@@ -85,7 +90,7 @@ export function CareTable({
 
   const add = (patch: CareTaskPatch) =>
     run(async () => {
-      const row = await addCareTask(patch);
+      const row = await addCareTask(compact ? { ...patch, track_id: trackId } : patch);
       setTasks((ts) => [row, ...ts]);
       setOpen(row.id);
     });
@@ -132,7 +137,9 @@ export function CareTable({
   const groups = groupTasks(visible, groupBy, topics);
 
   return (
-    <div className="space-y-4">
+    <div className={compact ? "space-y-2" : "space-y-4"}>
+      {!compact && (
+      <>
       <div className="flex flex-wrap gap-2 text-sm">
         <Stat label="פתוחות" value={openCount} />
         <Stat label="דחוף / להיום" value={urgent} tone={urgent ? "red" : undefined} onClick={() => setGroupBy("priority")} />
@@ -167,7 +174,10 @@ export function CareTable({
         </label>
       </div>
 
-      <QuickAdd topics={topics} owners={owners} onAdd={add} />
+      </>
+      )}
+
+      {!compact && <QuickAdd topics={topics} owners={owners} onAdd={add} />}
 
       {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">{error}</p>}
 
@@ -182,9 +192,9 @@ export function CareTable({
         ))}
       </datalist>
 
-      {visible.length === 0 && <p className="rounded-2xl border border-dashed border-line px-4 py-6 text-center text-muted">אין משימות שמתאימות לסינון.</p>}
+      {visible.length === 0 && !compact && <p className="rounded-2xl border border-dashed border-line px-4 py-6 text-center text-muted">אין משימות שמתאימות לסינון.</p>}
 
-      {groups.map((g) => (
+      {groups.filter((g) => g.items.length > 0).map((g) => (
         <section key={g.key} className="space-y-1.5">
           {groupBy !== "none" && (
             <div className="flex items-center gap-2 px-1">
@@ -228,6 +238,17 @@ export function CareTable({
           </div>
         </section>
       ))}
+
+      {compact && (
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <CompactAdd owners={owners} onAdd={add} />
+          {doneCount > 0 && (
+            <button type="button" onClick={() => setShowDone(!showDone)} className="text-muted hover:text-foreground">
+              {showDone ? "להסתיר את מה שבוצע" : `להציג ${doneCount} שבוצעו`}
+            </button>
+          )}
+        </div>
+      )}
 
       {deleted.length > 0 && (
         <details className="text-sm">
@@ -501,8 +522,48 @@ function QuickAdd({ topics, owners, onAdd }: { topics: string[]; owners: string[
   );
 }
 
+// Adding a step inside a track: title, and optionally who and by when.
+function CompactAdd({ owners, onAdd }: { owners: string[]; onAdd: (p: CareTaskPatch) => void }) {
+  const [title, setTitle] = useState("");
+  const [owner, setOwner] = useState("");
+  const [due, setDue] = useState("");
+  const submit = () => {
+    if (!title.trim()) return;
+    onAdd({ title, owner: owner || null, due: due || null, priority: 2 });
+    setTitle("");
+    setDue("");
+  };
+  return (
+    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+      <input
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+        onKeyDown={(e) => e.key === "Enter" && submit()}
+        placeholder="+ צעד חדש…"
+        className="min-w-0 flex-1 basis-40 rounded-lg border border-dashed border-line bg-card px-2.5 py-1.5"
+      />
+      {title && (
+        <>
+          <select value={owner} onChange={(e) => setOwner(e.target.value)} className="rounded-lg border border-line bg-card px-2 py-1.5" aria-label="מי">
+            <option value="">מי?</option>
+            {owners.map((o) => (
+              <option key={o} value={o}>
+                {o}
+              </option>
+            ))}
+          </select>
+          <input type="date" value={due} onChange={(e) => setDue(e.target.value)} className="rounded-lg border border-line bg-card px-2 py-1.5" aria-label="עד מתי" />
+          <button type="button" onClick={submit} className="rounded-lg bg-accent px-3 py-1.5 font-semibold text-white">
+            הוספה
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
 // A text field that saves when you leave it or press Enter (Escape cancels).
-function Field({
+export function Field({
   value,
   onCommit,
   className,

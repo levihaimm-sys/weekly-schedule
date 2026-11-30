@@ -4,10 +4,10 @@ import { AutoRefresh } from "@/bot/components/AutoRefresh";
 import { btn, Section } from "@/bot/components/Inbox";
 import { isToRemember, RememberRow, SnoozeButton, TASK_COLS, type Task } from "@/bot/components/TaskRow";
 import { CareMoveButton } from "@/bot/components/CareMove";
-import { CareTable } from "@/bot/components/CareTable";
+import { CareTracks } from "@/bot/components/CareTracks";
 import { formatWhen, israelDay } from "@/bot/lib/format";
 import { getSpace } from "@/bot/lib/space";
-import { setChatCare, type CareTask } from "@/bot/actions/care";
+import { setChatCare, type CareCard, type CareTask, type CareTrack } from "@/bot/actions/care";
 import { setTopicStatus } from "@/bot/actions/topics";
 
 // Mom's care: everything about Haim's mother and her treatment, apart from
@@ -40,7 +40,9 @@ type Topic = {
   care: boolean | null;
 };
 
-const CARE_TASK_COLS = "id, title, details, topic, owner, due, priority, status, waiting_on, updates, source, deleted_at, created_at, updated_at";
+const CARE_TRACK_COLS = "id, title, goal, stage, status_line, next_step, next_owner, depends_on, updates, sort, updated_at";
+const CARE_CARD_COLS = "id, track_id, kind, name, subtitle, status, fields, notes, sources, sort, updated_at";
+const CARE_TASK_COLS = "id, track_id, title, details, topic, owner, due, priority, status, waiting_on, updates, source, deleted_at, created_at, updated_at";
 
 export default async function CarePage() {
   const { supabase, allowed, space } = await getSpace();
@@ -50,7 +52,7 @@ export default async function CarePage() {
   const now = new Date();
   const monthAgo = new Date(now.getTime() - 30 * 86_400_000).toISOString();
   const freshSince = new Date(now.getTime() - 2 * 86_400_000).toISOString();
-  const [{ data: file }, { data: taskRows }, { data: topicRows }, { data: chatRows }, { data: careRows }, { data: deletedRows }] = await Promise.all([
+  const [{ data: file }, { data: taskRows }, { data: topicRows }, { data: chatRows }, { data: careRows }, { data: deletedRows }, { data: trackRows }, { data: cardRows }] = await Promise.all([
     supabase.from("care_file").select("data, history, updated_at, covered_until").eq("account_id", "personal").maybeSingle(),
     supabase.from("tasks").select(TASK_COLS).eq("account_id", "personal").eq("status", "open").eq("care", true).order("message_at", { ascending: false }).limit(200),
     supabase
@@ -71,6 +73,8 @@ export default async function CarePage() {
       .or(`status.neq.done,done_at.gte.${monthAgo}`)
       .limit(500),
     supabase.from("care_tasks").select(CARE_TASK_COLS).eq("account_id", "personal").gte("deleted_at", monthAgo).order("deleted_at", { ascending: false }).limit(100),
+    supabase.from("care_tracks").select(CARE_TRACK_COLS).eq("account_id", "personal").is("deleted_at", null).order("sort").order("created_at"),
+    supabase.from("care_entities").select(CARE_CARD_COLS).eq("account_id", "personal").is("deleted_at", null).order("sort").order("created_at").limit(500),
   ]);
 
   const data = (file?.data ?? {}) as CareData;
@@ -89,6 +93,15 @@ export default async function CarePage() {
 
   const today = israelDay(new Date());
   const appointments = (data.appointments ?? []).filter((a) => !a.date || a.date >= today);
+  const tracks = (trackRows ?? []) as CareTrack[];
+  const cards = (cardRows ?? []) as CareCard[];
+  const trackName = new Map(tracks.map((t) => [t.id, t.title]));
+  const tomorrow = israelDay(new Date(now.getTime() + 86_400_000));
+  const in10 = israelDay(new Date(now.getTime() + 10 * 86_400_000));
+  const urgentSteps = careTasks
+    .filter((t) => t.status !== "done" && (t.priority === 1 || (t.due && t.due <= tomorrow)))
+    .sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999") || a.priority - b.priority);
+  const soon = appointments.filter((a) => a.date && a.date <= in10).sort((a, b) => `${a.date}${a.time ?? ""}`.localeCompare(`${b.date}${b.time ?? ""}`));
   const hasFile = Boolean(file?.data && Object.keys(file.data).length);
 
   return (
@@ -109,30 +122,72 @@ export default async function CarePage() {
           </p>
         )}
 
-        {hasFile && (data.next_up || data.overview) && (
-          <section className="rounded-2xl border border-line bg-card p-5 space-y-3">
-            {data.next_up && (
-              <p className="rounded-xl bg-accent-soft px-3 py-2">
-                <b>הכי חשוב עכשיו:</b> {data.next_up}
-              </p>
-            )}
-            {data.overview && <p className="leading-relaxed">{data.overview}</p>}
-            {history[0]?.change && (
-              <p className="text-sm text-muted">
-                <b>חדש:</b> {history[0].change}
-              </p>
-            )}
-          </section>
-        )}
+        {/* Layer 1: where things stand. */}
+        <section className="rounded-2xl border border-line bg-card p-5 space-y-4">
+          <h2 className="text-xl font-bold">תמונת מצב</h2>
+          {data.next_up && (
+            <p className="rounded-xl bg-accent-soft px-3 py-2 leading-relaxed">
+              <b>הכי חשוב עכשיו:</b> {data.next_up}
+            </p>
+          )}
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-1.5">
+              <h3 className="font-semibold text-red-700 dark:text-red-400">דחוף עכשיו ({urgentSteps.length})</h3>
+              {urgentSteps.length === 0 ? (
+                <p className="text-sm text-muted">אין כרגע משהו דחוף.</p>
+              ) : (
+                <ul className="space-y-1 text-sm">
+                  {urgentSteps.map((t) => (
+                    <li key={t.id} className="leading-snug">
+                      • {t.title}
+                      <span className="text-muted">
+                        {" "}
+                        · {t.owner ?? <span className="text-amber-700 dark:text-amber-400">לא שובץ</span>}
+                        {t.due && ` · ${dayLabel(t.due)}`}
+                        {t.track_id && trackName.get(t.track_id) && ` · ${trackName.get(t.track_id)}`}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="font-semibold">ביומן, 10 הימים הקרובים</h3>
+              {soon.length === 0 ? (
+                <p className="text-sm text-muted">אין תורים ידועים.</p>
+              ) : (
+                <ul className="space-y-1 text-sm">
+                  {soon.map((a, i) => (
+                    <li key={i} className="leading-snug">
+                      <b>{[a.date ? dayLabel(a.date) : "", a.time].filter(Boolean).join(" ")}</b> · {a.what}
+                      {a.where && <span className="text-muted"> · {a.where}</span>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+          {data.overview && (
+            <details className="text-sm">
+              <summary className="cursor-pointer text-muted hover:text-foreground w-fit">התמונה המלאה</summary>
+              <p className="mt-2 leading-relaxed">{data.overview}</p>
+              {history[0]?.change && (
+                <p className="mt-2 text-muted">
+                  <b>עדכון אחרון:</b> {history[0].change}
+                </p>
+              )}
+            </details>
+          )}
+        </section>
 
-        <Section
-          title="משימות"
-          tone="important"
-          hint="כל מה שצריך לעשות סביב אמא. אפשר לערוך כל שדה במקום, לתעדף, להוסיף ולמחוק. הבוט מוסיף משימות ועדכונים מהקבוצות, ולא משנה משימה שערכת, רק מוסיף לה עדכון."
-        >
-          <CareTable initial={careTasks} deleted={deletedTasks} today={today} freshSince={freshSince} />
+        {/* Layers 2-4: the tracks, their steps and cards, and the sources. */}
+        <Section title="מסלולים" hint="כל מטרה גדולה היא מסלול: איפה הוא עומד, מה הצעד הבא ובמה הוא תלוי. לחיצה פותחת את הצעדים, הכרטיסים (רופאים, אנשי קשר, תורים) וההודעות שמהן זה הגיע. אפשר לערוך הכול.">
+          <CareTracks tracks={tracks} cards={cards} tasks={careTasks} deletedTasks={deletedTasks} today={today} freshSince={freshSince} />
         </Section>
 
+        <details className="rounded-2xl border border-line bg-card p-4">
+          <summary className="cursor-pointer font-bold">רקע: המחלה, תרופות, מסמכים, שאלות פתוחות וציר זמן</summary>
+          <div className="mt-6 space-y-10">
         {appointments.length > 0 && (
           <Section title="תורים וטיפולים" tone="remember" count={appointments.length}>
             <Box>
@@ -287,6 +342,8 @@ export default async function CarePage() {
             </ul>
           </details>
         )}
+          </div>
+        </details>
 
         <details className="text-sm">
           <summary className="cursor-pointer text-muted hover:text-foreground w-fit">השיחות של אמא ({careChats.length})</summary>
