@@ -58,18 +58,17 @@ export async function AppShell({ current, children }: { current: string; childre
       ])
     : [{ count: 0 }, { data: null }];
   const leads = space === "business" ? (await getAdLeads(supabase).catch(() => null))?.waiting.length ?? 0 : 0;
-  // Mom's care: open requests and promises in its own place.
+  // Mom's care: tasks that are urgent or due by today.
   const care =
     space === "personal"
       ? ((
           await supabase
-            .from("tasks")
+            .from("care_tasks")
             .select("id", { count: "exact", head: true })
             .eq("account_id", "personal")
-            .eq("status", "open")
-            .eq("care", true)
-            .in("type", ["action", "question_to_me"])
-            .or(`snoozed_until.is.null,snoozed_until.lte.${new Date().toISOString()}`)
+            .is("deleted_at", null)
+            .neq("status", "done")
+            .or(`priority.eq.1,due.lte.${israelDayFromToday(0)}`)
         ).count ?? 0)
       : 0;
   // The kids: what needs the father today and tomorrow.

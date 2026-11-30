@@ -116,7 +116,9 @@ async function PersonalDay() {
   const isSnoozed = (t: { snoozed_until?: string | null }) => Boolean(t.snoozed_until && t.snoozed_until > nowIso);
   // Work from the personal number lives in the nonprofit space, mom's care
   // and the kids' school chats in their own pages, not here.
-  const elsewhere = (t: Task) => t.work === true || t.care === true || Boolean(t.chats?.kid);
+  // A task from one of mom's chats counts as hers unless it was taken out by hand.
+  const isCare = (t: Task) => t.care === true || (t.care == null && t.chats?.care === true);
+  const elsewhere = (t: Task) => t.work === true || isCare(t) || Boolean(t.chats?.kid);
   const allOpen = ((openRows ?? []) as unknown as Task[]).filter((t) => !elsewhere(t));
   const snoozed = allOpen.filter(isSnoozed).sort((a, b) => a.snoozed_until!.localeCompare(b.snoozed_until!));
   const open = allOpen.filter((t) => !isSnoozed(t));

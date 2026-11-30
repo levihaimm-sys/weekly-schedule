@@ -2,13 +2,12 @@ import { redirect } from "next/navigation";
 import { AppShell } from "@/bot/components/AppShell";
 import { AutoRefresh } from "@/bot/components/AutoRefresh";
 import { btn, Section } from "@/bot/components/Inbox";
-import { isToRemember, MissedTaskCard, RememberRow, SnoozedList, SnoozeButton, TASK_COLS, type Task } from "@/bot/components/TaskRow";
+import { isToRemember, RememberRow, SnoozeButton, TASK_COLS, type Task } from "@/bot/components/TaskRow";
 import { CareMoveButton } from "@/bot/components/CareMove";
-import { getAssignees } from "@/bot/components/WeeklyTask";
-import { loadAvatars } from "@/bot/lib/avatars";
+import { CareTable } from "@/bot/components/CareTable";
 import { formatWhen, israelDay } from "@/bot/lib/format";
 import { getSpace } from "@/bot/lib/space";
-import { setChatCare } from "@/bot/actions/care";
+import { setChatCare, type CareTask } from "@/bot/actions/care";
 import { setTopicStatus } from "@/bot/actions/topics";
 
 // Mom's care: everything about Haim's mother and her treatment, apart from
@@ -21,7 +20,6 @@ type CareData = {
   diagnosis?: string | null;
   treatment?: string | null;
   next_up?: string | null;
-  todo?: { what: string; who: string | null; due: string | null }[];
   appointments?: { date: string | null; time: string | null; what: string; where: string | null; who_goes: string | null; notes: string | null }[];
   medications?: { name: string; how: string | null; notes: string | null }[];
   care_team?: { name: string; role: string; contact: string | null }[];
@@ -42,14 +40,17 @@ type Topic = {
   care: boolean | null;
 };
 
-const OWNER = "חיים";
+const CARE_TASK_COLS = "id, title, details, topic, owner, due, priority, status, waiting_on, updates, source, deleted_at, created_at, updated_at";
 
 export default async function CarePage() {
   const { supabase, allowed, space } = await getSpace();
   if (!allowed.includes("personal")) redirect("/bot");
   if (space !== "personal") redirect("/bot/care?space=personal");
 
-  const [{ data: file }, { data: taskRows }, { data: topicRows }, { data: chatRows }, { data: acc }, assignees] = await Promise.all([
+  const now = new Date();
+  const monthAgo = new Date(now.getTime() - 30 * 86_400_000).toISOString();
+  const freshSince = new Date(now.getTime() - 2 * 86_400_000).toISOString();
+  const [{ data: file }, { data: taskRows }, { data: topicRows }, { data: chatRows }, { data: careRows }, { data: deletedRows }] = await Promise.all([
     supabase.from("care_file").select("data, history, updated_at, covered_until").eq("account_id", "personal").maybeSingle(),
     supabase.from("tasks").select(TASK_COLS).eq("account_id", "personal").eq("status", "open").eq("care", true).order("message_at", { ascending: false }).limit(200),
     supabase
@@ -61,8 +62,15 @@ export default async function CarePage() {
       .order("last_activity_at", { ascending: false, nullsFirst: false })
       .limit(30),
     supabase.from("chats").select("jid, name, is_group, care, priority, last_message_at").eq("account_id", "personal").neq("priority", "ignore").order("last_message_at", { ascending: false, nullsFirst: false }).limit(400),
-    supabase.from("accounts").select("me_jids").eq("id", "personal").maybeSingle(),
-    getAssignees(supabase),
+    // Open tasks, and what was done in the last month (shown on request).
+    supabase
+      .from("care_tasks")
+      .select(CARE_TASK_COLS)
+      .eq("account_id", "personal")
+      .is("deleted_at", null)
+      .or(`status.neq.done,done_at.gte.${monthAgo}`)
+      .limit(500),
+    supabase.from("care_tasks").select(CARE_TASK_COLS).eq("account_id", "personal").gte("deleted_at", monthAgo).order("deleted_at", { ascending: false }).limit(100),
   ]);
 
   const data = (file?.data ?? {}) as CareData;
@@ -71,14 +79,9 @@ export default async function CarePage() {
   const isSnoozed = (t: Task) => Boolean(t.snoozed_until && t.snoozed_until > nowIso);
   const all = (taskRows ?? []) as unknown as Task[];
   const open = all.filter((t) => !isSnoozed(t));
-  const meJids = new Set(((acc?.me_jids ?? []) as string[]));
-  const isPromise = (t: Task) => Boolean(t.sender_jid && meJids.has(t.sender_jid));
-  const mine = open.filter((t) => !isToRemember(t) && !t.ws_task_id);
   const remember = open.filter(isToRemember).sort((a, b) => (a.due_at ?? "9999").localeCompare(b.due_at ?? "9999"));
-  const snoozedItems = all
-    .filter(isSnoozed)
-    .map((t) => ({ table: "tasks" as const, id: t.id, who: t.sender_name ?? t.chats?.name ?? "", summary: t.summary, until: t.snoozed_until! }));
-  const avatars = await loadAvatars(supabase, mine);
+  const careTasks = (careRows ?? []) as CareTask[];
+  const deletedTasks = (deletedRows ?? []) as CareTask[];
   const topics = (topicRows ?? []) as Topic[];
   const chats = (chatRows ?? []) as { jid: string; name: string | null; is_group: boolean; care: boolean | null }[];
   const careChats = chats.filter((c) => c.care === true);
@@ -86,14 +89,12 @@ export default async function CarePage() {
 
   const today = israelDay(new Date());
   const appointments = (data.appointments ?? []).filter((a) => !a.date || a.date >= today);
-  const myTodo = (data.todo ?? []).filter((t) => t.who?.includes(OWNER));
-  const otherTodo = (data.todo ?? []).filter((t) => !t.who?.includes(OWNER));
   const hasFile = Boolean(file?.data && Object.keys(file.data).length);
 
   return (
     <AppShell current="/bot/care">
       <AutoRefresh seconds={120} />
-      <main className="mx-auto max-w-3xl px-4 md:px-8 py-6 md:py-10 space-y-10">
+      <main className="mx-auto max-w-5xl px-4 md:px-8 py-6 md:py-10 space-y-10">
         <header className="space-y-2">
           <h1 className="text-3xl font-bold text-balance">אמא</h1>
           <p className="text-sm text-muted">
@@ -124,28 +125,12 @@ export default async function CarePage() {
           </section>
         )}
 
-        <Section title="מחכה לך" tone="important" hint="בקשות ושאלות אליך בענייני אמא שלא הגבת עליהן, ודברים שהבטחת. כשאתה עונה בוואטסאפ, הם יורדים מכאן לבד." count={mine.length + myTodo.length}>
-          {mine.length === 0 && myTodo.length === 0 ? (
-            <Empty text="אין כרגע משהו שמחכה לך." />
-          ) : (
-            <>
-              {mine.length > 0 && (
-                <ul className="space-y-3">
-                  {mine.map((t) => (
-                    <MissedTaskCard key={t.id} t={t} promise={isPromise(t)} assignees={assignees} avatars={avatars} />
-                  ))}
-                </ul>
-              )}
-              {myTodo.length > 0 && (
-                <Box>
-                  {myTodo.map((t, i) => (
-                    <Row key={i} main={t.what} sub={t.due ? `עד ${dayLabel(t.due)}` : null} />
-                  ))}
-                </Box>
-              )}
-            </>
-          )}
-          <SnoozedList items={snoozedItems} />
+        <Section
+          title="משימות"
+          tone="important"
+          hint="כל מה שצריך לעשות סביב אמא. אפשר לערוך כל שדה במקום, לתעדף, להוסיף ולמחוק. הבוט מוסיף משימות ועדכונים מהקבוצות, ולא משנה משימה שערכת, רק מוסיף לה עדכון."
+        >
+          <CareTable initial={careTasks} deleted={deletedTasks} today={today} freshSince={freshSince} />
         </Section>
 
         {appointments.length > 0 && (
@@ -161,16 +146,6 @@ export default async function CarePage() {
                   }
                   sub={[a.where, a.who_goes && `הולך/ת: ${a.who_goes}`, a.notes].filter(Boolean).join(" · ") || null}
                 />
-              ))}
-            </Box>
-          </Section>
-        )}
-
-        {otherTodo.length > 0 && (
-          <Section title="משימות המשפחה" hint="מה צריך לעשות סביב אמא, ומי לקח על עצמו." count={otherTodo.length}>
-            <Box>
-              {otherTodo.map((t, i) => (
-                <Row key={i} main={t.what} sub={[t.who ? `אצל ${t.who}` : "עוד אף אחד לא לקח", t.due && `עד ${dayLabel(t.due)}`].filter(Boolean).join(" · ")} warn={!t.who} />
               ))}
             </Box>
           </Section>
@@ -359,10 +334,6 @@ function dayLabel(day: string): string {
   const wd = d.toLocaleDateString("he-IL", { timeZone: "Asia/Jerusalem", weekday: "short" });
   const date = d.toLocaleDateString("he-IL", { timeZone: "Asia/Jerusalem", day: "numeric", month: "numeric" });
   return `${wd} ${date}`;
-}
-
-function Empty({ text }: { text: string }) {
-  return <p className="rounded-2xl border border-dashed border-line px-4 py-6 text-center text-muted">{text}</p>;
 }
 
 function Box({ children }: { children: React.ReactNode }) {

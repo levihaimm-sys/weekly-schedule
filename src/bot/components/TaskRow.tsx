@@ -25,10 +25,10 @@ export type Task = WsLink & {
   snoozed_until?: string | null;
   work?: boolean | null;
   care?: boolean | null;
-  chats: { name: string | null; is_group: boolean; phone_jid: string | null; work: boolean | null; priority: string | null; kid?: string | null } | null;
+  chats: { name: string | null; is_group: boolean; phone_jid: string | null; work: boolean | null; priority: string | null; kid?: string | null; care?: boolean | null } | null;
 };
 
-export const TASK_COLS = `id, account_id, chat_jid, source_message_id, sender_name, sender_jid, message_at, quote, summary, type, due_at, urgent, status, close_reason, closed_at, snoozed_until, work, care, ${WS_COLS}, chats(name, is_group, phone_jid, work, priority, kid)`;
+export const TASK_COLS = `id, account_id, chat_jid, source_message_id, sender_name, sender_jid, message_at, quote, summary, type, due_at, urgent, status, close_reason, closed_at, snoozed_until, work, care, ${WS_COLS}, chats(name, is_group, phone_jid, work, priority, kid, care)`;
 
 export const TYPE_LABELS: Record<Task["type"], string> = {
   action: "לעשות",
