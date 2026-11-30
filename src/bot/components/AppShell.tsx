@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Icon } from "@/bot/components/Icon";
 import { minutesAgo } from "@/bot/lib/format";
+import { getAdLeads } from "@/bot/lib/leads";
 import { NAV, NAV_EXTRA, type NavItem } from "@/bot/lib/nav";
 import { getSpace, type Space } from "@/bot/lib/space";
 
@@ -42,6 +43,8 @@ export async function AppShell({ current, children }: { current: string; childre
         supabase.from("accounts").select("connection_status, last_seen_at").eq("id", space).maybeSingle(),
       ])
     : [{ count: 0 }, { data: null }];
+  const leads = space === "business" ? (await getAdLeads(supabase).catch(() => null))?.waiting.length ?? 0 : 0;
+  const counts: Record<string, number> = { open: open ?? 0, leads };
   const seen = minutesAgo(acc?.last_seen_at);
   const connected = acc?.connection_status === "connected" && seen !== null && seen < 3;
 
@@ -58,8 +61,14 @@ export async function AppShell({ current, children }: { current: string; childre
       >
         <Icon name={item.icon} className={`size-4 ${on ? "text-accent" : "text-muted"}`} />
         {item.label}
-        {item.count && (open ?? 0) > 0 && (
-          <span className="rounded-full bg-accent-soft text-accent px-1.5 text-xs font-semibold">{open}</span>
+        {item.count && counts[item.count] > 0 && (
+          <span
+            className={`rounded-full px-1.5 text-xs font-semibold ${
+              item.count === "leads" ? "bg-red-100 text-red-700 dark:bg-red-900/50 dark:text-red-300" : "bg-accent-soft text-accent"
+            }`}
+          >
+            {counts[item.count]}
+          </span>
         )}
       </Link>
     );

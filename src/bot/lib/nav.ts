@@ -3,18 +3,20 @@
 // (client) sidebar can import it.
 
 export type BotSpace = "personal" | "business";
-export type NavItem = { href: string; label: string; icon: string; count?: boolean };
+// count: which number to show next to the tab ("open" = open items, "leads" = ad leads waiting for us).
+export type NavItem = { href: string; label: string; icon: string; count?: "open" | "leads" };
 
 export const NAV: Record<BotSpace, NavItem[]> = {
   personal: [
-    { href: "/bot", label: "סוף היום", icon: "sun", count: true },
+    { href: "/bot", label: "סוף היום", icon: "sun", count: "open" },
     { href: "/bot/topics", label: "תמונת מצב", icon: "topics" },
     { href: "/bot/ask", label: "שאל את הבוט", icon: "ask" },
     { href: "/bot/chats", label: "צ'אטים", icon: "chats" },
     { href: "/bot/preferences", label: "מה מעניין אותי", icon: "prefs" },
   ],
   business: [
-    { href: "/bot", label: "סוף היום", icon: "sun", count: true },
+    { href: "/bot", label: "סוף היום", icon: "sun", count: "open" },
+    { href: "/bot/leads", label: "פניות מהפרסום", icon: "megaphone", count: "leads" },
     { href: "/bot/topics", label: "תמונת מצב", icon: "topics" },
     { href: "/bot/ask", label: "שאל את הבוט", icon: "ask" },
     { href: "/bot/chats", label: "אנשי קשר", icon: "chats" },
