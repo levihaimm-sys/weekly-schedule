@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { markBriefItemSeen, markBriefSeen, promoteBriefItem } from "@/bot/actions/brief";
-import { requestBriefNow, setRequestStatus } from "@/bot/actions/requests";
+import { giveRequestFeedback, requestBriefNow, setRequestStatus } from "@/bot/actions/requests";
 import { createClient } from "@/bot/lib/db";
 import { formatWhen, israelDay } from "@/bot/lib/format";
 import { waitingLabel, workingHoursSince } from "@/bot/lib/business-hours";
@@ -107,6 +107,39 @@ export function RequestStatusButton({ id, status, label, kind = "plain" }: { id:
   );
 }
 
+// "Teach the bot" on a request: 👍 right to show / 👎 should not have been
+// shown, with a note. The requests tracker reads these as examples.
+function TeachRequest({ r }: { r: Request }) {
+  return (
+    <details className="text-sm">
+      <summary className={`${btn.quiet} list-none cursor-pointer [&::-webkit-details-marker]:hidden`}>ללמד את הבוט</summary>
+      <form action={giveRequestFeedback} className="mt-2 space-y-2 w-[min(28rem,80vw)]">
+        <input type="hidden" name="id" value={r.id} />
+        <input type="hidden" name="account" value={r.account_id} />
+        <textarea
+          name="note"
+          rows={2}
+          placeholder="למה כן או למה לא? למשל: ענינו לו בשאלה חזרה, אז זה כבר לא מחכה לנו"
+          className="w-full rounded-xl border border-line bg-card px-3 py-2"
+        />
+        {/* Radios, not two submit buttons: the clicked button's value does not reach the server action. */}
+        <div className="flex flex-wrap items-center gap-2">
+          {[
+            { v: "good", label: "👍 טוב שהצגת" },
+            { v: "bad", label: "👎 לא היה צריך" },
+          ].map((o) => (
+            <label key={o.v} className={`${btn.plain} cursor-pointer has-[:checked]:border-accent has-[:checked]:bg-accent-soft has-[:checked]:text-accent`}>
+              <input type="radio" name="verdict" value={o.v} required className="sr-only" />
+              {o.label}
+            </label>
+          ))}
+          <button className={btn.primary}>לשמור</button>
+        </div>
+      </form>
+    </details>
+  );
+}
+
 // A request that may have been lost: nobody on the team answered it.
 // avatars: "account|jid" -> profile picture (see avatarKey).
 export function MissedRequestCard({ r, urgentAfter, assignees = [], avatars }: { r: Request; urgentAfter: number; assignees?: Assignee[]; avatars?: Map<string, string> }) {
@@ -137,6 +170,7 @@ export function MissedRequestCard({ r, urgentAfter, assignees = [], avatars }: {
         <MakeTaskButton table="requests" id={r.id} summary={r.summary} item={r} assignees={assignees} />
         <SnoozeButton table="requests" id={r.id} />
         <RequestStatusButton id={r.id} status="dismissed" label="לא צריך" kind="quiet" />
+        <TeachRequest r={r} />
       </div>
       <WsError item={r} />
     </li>

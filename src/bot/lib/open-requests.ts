@@ -1,8 +1,7 @@
 // What "חשוב" on the business day page really shows. The bot keeps an item
 // open whenever it is unsure, so on top of it two fixed rules:
 //  1. We answered and the ball is theirs -> not shown. In a private chat, a
-//     message from us after the item (after the promise, for a "promised"
-//     request) means it was answered. It comes back only if they wrote again
+//     message from us after the item means it was answered. It comes back only if they wrote again
 //     and no newer item from that chat covers it.
 //  2. Recruitment (ad leads and candidates) on the business number -> not
 //     here; it has its own tab.
@@ -53,8 +52,9 @@ export async function stillOpen<T extends OpenItem>(supabase: Db, rows: T[], acc
   return kept.filter((r) => {
     if (r.chats?.is_group || !r.message_at) return true;
     const ours = lastOurs.get(r.chat_jid);
-    const from = r.status === "promised" ? r.promised_at : r.message_at;
-    if (!ours || !from || new Date(ours) <= new Date(from)) return true; // not answered since
+    // Any reply after their message counts, a "we'll take care of it" too: the
+    // bot's "promised" stamp is the time it ran, not when we wrote.
+    if (!ours || new Date(ours) <= new Date(r.message_at)) return true; // not answered since
     if (lastIsOurs.get(r.chat_jid)) return false; // answered, ball is theirs
     return newest.get(r.chat_jid) === r.message_at; // they wrote back: keep only the latest
   });
