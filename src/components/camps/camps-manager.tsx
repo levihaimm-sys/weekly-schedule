@@ -13,6 +13,7 @@ import {
   ChevronUp,
   ChevronDown,
   ArrowUpDown,
+  Eye,
 } from "lucide-react";
 import {
   addCampRequest,
@@ -89,6 +90,10 @@ export function CampsManager({ requests, instructors, sessionId, isArchived }: P
   const [instructorFilter, setInstructorFilter] = usePersistedState<string[]>("camps-instructor-filter", []);
   const [statusFilter, setStatusFilter] = usePersistedState<string[]>("camps-status-filter", []);
   const [movedFilter, setMovedFilter] = usePersistedState<string[]>("camps-moved-filter", []);
+  const [coordinatorFilter, setCoordinatorFilter] = usePersistedState<string[]>("camps-coordinator-filter", []);
+  // "Coordinator view": hide our internal staffing state (status, moved, instructors, actions)
+  // so the table shows only what the coordinator sent us, ready to send back to her.
+  const [coordinatorView, setCoordinatorView] = useState(false);
   // Composite sort: the array's order IS the priority (first = primary), same convention as
   // the staffing matching table — clicking a column makes it primary while keeping any other
   // active column as a secondary tiebreaker.
@@ -127,6 +132,9 @@ export function CampsManager({ requests, instructors, sessionId, isArchived }: P
   const clientOptions = (Array.from(new Set(requests.map((r) => r.client_name).filter(Boolean))) as string[]).sort(
     sortHe
   );
+  const coordinatorOptions = (
+    Array.from(new Set(requests.map((r) => r.coordinator_name?.trim()).filter(Boolean))) as string[]
+  ).sort(sortHe);
   const activityOptions = (
     Array.from(new Set(requests.map((r) => r.activity_type?.trim()).filter(Boolean))) as string[]
   ).sort(sortHe);
@@ -139,6 +147,7 @@ export function CampsManager({ requests, instructors, sessionId, isArchived }: P
     search.trim() !== "" ||
     areaFilter.length > 0 ||
     clientFilter.length > 0 ||
+    coordinatorFilter.length > 0 ||
     instructorFilter.length > 0 ||
     statusFilter.length > 0 ||
     movedFilter.length > 0;
@@ -147,6 +156,7 @@ export function CampsManager({ requests, instructors, sessionId, isArchived }: P
     setSearch("");
     setAreaFilter([]);
     setClientFilter([]);
+    setCoordinatorFilter([]);
     setInstructorFilter([]);
     setStatusFilter([]);
     setMovedFilter([]);
@@ -156,6 +166,8 @@ export function CampsManager({ requests, instructors, sessionId, isArchived }: P
     return requests.filter((r) => {
       if (areaFilter.length > 0 && !areaFilter.includes(r.area)) return false;
       if (clientFilter.length > 0 && !clientFilter.includes(r.client_name ?? "")) return false;
+      if (coordinatorFilter.length > 0 && !coordinatorFilter.includes(r.coordinator_name?.trim() ?? ""))
+        return false;
       if (instructorFilter.length > 0 && !r.candidates.some((c) => instructorFilter.includes(c.instructor_id)))
         return false;
       if (statusFilter.length > 0 && !statusFilter.includes(campStatus(r))) return false;
@@ -172,7 +184,7 @@ export function CampsManager({ requests, instructors, sessionId, isArchived }: P
       }
       return true;
     });
-  }, [requests, areaFilter, clientFilter, instructorFilter, statusFilter, movedFilter, search]);
+  }, [requests, areaFilter, clientFilter, coordinatorFilter, instructorFilter, statusFilter, movedFilter, search]);
 
   const sorted = useMemo(() => {
     if (sortKeys.length === 0) return filtered;
@@ -387,6 +399,12 @@ export function CampsManager({ requests, instructors, sessionId, isArchived }: P
           placeholder="כל הלקוחות"
         />
         <MultiSelectFilter
+          options={coordinatorOptions.map((c) => ({ value: c, label: c }))}
+          selected={coordinatorFilter}
+          onChange={setCoordinatorFilter}
+          placeholder="כל הרכזות"
+        />
+        <MultiSelectFilter
           options={instructorOptions}
           selected={instructorFilter}
           onChange={setInstructorFilter}
@@ -413,13 +431,25 @@ export function CampsManager({ requests, instructors, sessionId, isArchived }: P
             נקה סינון
           </button>
         )}
+        <button
+          onClick={() => setCoordinatorView((v) => !v)}
+          className={`flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium transition-colors ${
+            coordinatorView
+              ? "border-secondary bg-secondary/15 text-foreground"
+              : "border-border bg-background hover:bg-muted"
+          }`}
+          title="הסתר את מצב השיבוצים — מציג רק את מה שהרכזת שלחה"
+        >
+          <Eye size={14} />
+          {coordinatorView ? "חזרה לתצוגה מלאה" : "תצוגה לרכזת"}
+        </button>
         <span className="text-sm text-muted-foreground">
           {sorted.length} בקשות ({sorted.reduce((sum, r) => sum + r.num_groups, 0)} קבוצות)
         </span>
       </div>
 
       <div className="overflow-x-auto rounded-xl border border-border bg-background">
-        <table className="w-full min-w-[900px] text-sm">
+        <table className={`w-full text-sm ${coordinatorView ? "" : "min-w-[900px]"}`}>
           <thead>
             <tr className="border-b border-border bg-muted/40 text-right text-xs font-medium text-muted-foreground">
               <th className="px-3 py-2.5 whitespace-nowrap">לקוח</th>
@@ -445,16 +475,20 @@ export function CampsManager({ requests, instructors, sessionId, isArchived }: P
               <th className="px-3 py-2.5 whitespace-nowrap">שעת התחלה</th>
               <th className="px-3 py-2.5 whitespace-nowrap">פעילות</th>
               <th className="px-2 py-2.5 text-center whitespace-nowrap">קב&apos;</th>
-              <th className="px-3 py-2.5 whitespace-nowrap">סטטוס</th>
-              <th className="px-3 py-2.5 whitespace-nowrap text-center">הועבר ללוח</th>
-              <th className="px-3 py-2.5 min-w-[280px]">מדריכים/ות</th>
-              <th className="px-3 py-2.5 whitespace-nowrap">פעולות</th>
+              {!coordinatorView && (
+                <>
+                  <th className="px-3 py-2.5 whitespace-nowrap">סטטוס</th>
+                  <th className="px-3 py-2.5 whitespace-nowrap text-center">הועבר ללוח</th>
+                  <th className="px-3 py-2.5 min-w-[280px]">מדריכים/ות</th>
+                  <th className="px-3 py-2.5 whitespace-nowrap">פעולות</th>
+                </>
+              )}
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
             {sorted.length === 0 ? (
               <tr>
-                <td colSpan={11} className="py-10 text-center text-muted-foreground">
+                <td colSpan={coordinatorView ? 7 : 11} className="py-10 text-center text-muted-foreground">
                   אין בקשות קייטנה תואמות
                 </td>
               </tr>
@@ -464,13 +498,17 @@ export function CampsManager({ requests, instructors, sessionId, isArchived }: P
                 return (
                   <tr key={r.id}>
                     <td className="px-3 py-2.5 align-top font-medium whitespace-nowrap">
-                      <button
-                        onClick={() => setEditingRequest(r)}
-                        className="hover:underline"
-                        title={r.notes ? `ערוך בקשה · ${r.notes}` : "ערוך בקשה"}
-                      >
-                        {r.client_name ?? "—"}
-                      </button>
+                      {coordinatorView ? (
+                        (r.client_name ?? "—")
+                      ) : (
+                        <button
+                          onClick={() => setEditingRequest(r)}
+                          className="hover:underline"
+                          title={r.notes ? `ערוך בקשה · ${r.notes}` : "ערוך בקשה"}
+                        >
+                          {r.client_name ?? "—"}
+                        </button>
+                      )}
                     </td>
                     <td className="px-3 py-2.5 align-top text-muted-foreground whitespace-nowrap">
                       {r.coordinator_name ?? "—"}
@@ -484,6 +522,8 @@ export function CampsManager({ requests, instructors, sessionId, isArchived }: P
                     </td>
                     <td className="px-3 py-2.5 align-top whitespace-nowrap">{r.activity_type ?? "—"}</td>
                     <td className="px-2 py-2.5 align-top text-center text-muted-foreground">{r.num_groups}</td>
+                    {!coordinatorView && (
+                    <>
                     <td className="px-3 py-2.5 align-top whitespace-nowrap">
                       <span className={`rounded-full border px-2 py-0.5 text-xs font-medium ${STATUS_COLORS[status]}`}>
                         {CAMP_STATUS_LABEL[status]}
@@ -527,6 +567,8 @@ export function CampsManager({ requests, instructors, sessionId, isArchived }: P
                         </button>
                       </div>
                     </td>
+                    </>
+                    )}
                   </tr>
                 );
               })
