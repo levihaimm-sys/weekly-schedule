@@ -534,7 +534,7 @@ export function CampsManager({ requests, instructors, sessionId, isArchived }: P
                       {coordinatorOf(r) ?? "—"}
                     </td>
                     <td className="px-3 py-2.5 align-top whitespace-nowrap">{r.area}</td>
-                    <td dir="ltr" className="px-3 py-2.5 align-top whitespace-nowrap">
+                    <td dir="ltr" className="px-3 py-2.5 align-top whitespace-nowrap text-right">
                       {formatDate(r.camp_date)}
                     </td>
                     <td className="px-3 py-2.5 align-top text-muted-foreground whitespace-nowrap">
