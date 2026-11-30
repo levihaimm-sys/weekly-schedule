@@ -8,6 +8,7 @@ import { israelStartOfDay } from "@/bot/lib/business-hours";
 import { israelDay, israelDayFromToday, longToday } from "@/bot/lib/format";
 import { getSpace } from "@/bot/lib/space";
 import { loadAvatars } from "@/bot/lib/avatars";
+import { stillOpen } from "@/bot/lib/open-requests";
 
 // The end-of-day check. Not another way to read WhatsApp: three levels.
 // 1. Important: what got no response yet (and what the user raised to it).
@@ -218,7 +219,11 @@ async function BusinessDay() {
   const remember = rememberOf(((rememberRows ?? []) as unknown as Task[]).filter((t) => !(t.snoozed_until && t.snoozed_until > nowIso)));
   const meJids = new Set(((acc as { me_jids?: string[] } | null)?.me_jids ?? []) as string[]);
   const fromPersonal = ((personalRows ?? []) as unknown as Task[]).filter((t) => !(t.snoozed_until && t.snoozed_until > nowIso) && !t.ws_task_id);
-  const personalMissed = fromPersonal.filter((t) => !isToRemember(t));
+  // His own promises stay; questions and asks he already answered drop out.
+  const isPromise = (t: Task) => Boolean(t.sender_jid && meJids.has(t.sender_jid));
+  const asked = fromPersonal.filter((t) => !isToRemember(t));
+  const answeredCheck = new Set(await stillOpen(supabase, asked.filter((t) => !isPromise(t)), "personal"));
+  const personalMissed = asked.filter((t) => isPromise(t) || answeredCheck.has(t));
   const today = israelDay(new Date());
   const personalRemember = fromPersonal.filter((t) => isToRemember(t) && (!t.due_at || israelDay(t.due_at) >= today));
   const everything = (openRows ?? []) as unknown as Request[];
@@ -228,7 +233,7 @@ async function BusinessDay() {
     .filter(isSnoozed)
     .sort((a, b) => a.snoozed_until!.localeCompare(b.snoozed_until!))
     .map((r) => ({ table: "requests" as const, id: r.id, who: r.sender_name ?? r.chats?.name ?? "", summary: r.summary, until: r.snoozed_until! }));
-  const open = all.filter((r) => !r.ws_task_id);
+  const open = await stillOpen(supabase, all.filter((r) => !r.ws_task_id), "business");
   const moved = all.filter((r) => r.ws_task_id);
   const closedToday = (closedRows ?? []) as unknown as Request[];
   const urgentAfter = pref?.urgent_after_hours ?? 4;
@@ -238,7 +243,7 @@ async function BusinessDay() {
     <>
       <DayHeader missed={open.length + personalMissed.length} />
 
-      <Section title="חשוב" tone="important" hint="פניות של מדריכים, מועמדים ולקוחות שאף אחד בצוות לא ענה עליהן, ומה שהעלית לכאן מהסיכום. כשעונים בוואטסאפ, הן יורדות מכאן לבד." count={open.length}>
+      <Section title="חשוב" tone="important" hint="פניות של מדריכים ולקוחות שמחכות לתשובה מאיתנו. ענינו והכדור אצלם? זה יורד מכאן לבד. מועמדים נמצאים בכרטיסייה &quot;פניות גיוס&quot;." count={open.length}>
         {open.length === 0 ? (
           <AllClear text="כולם קיבלו תשובה." />
         ) : (

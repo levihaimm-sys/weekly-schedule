@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Icon } from "@/bot/components/Icon";
 import { minutesAgo } from "@/bot/lib/format";
 import { getAdLeads } from "@/bot/lib/leads";
+import { stillOpen, type OpenItem } from "@/bot/lib/open-requests";
 import { NAV, NAV_EXTRA, type NavItem } from "@/bot/lib/nav";
 import { getSpace, type Space } from "@/bot/lib/space";
 
@@ -39,7 +40,18 @@ export async function AppShell({ current, children }: { current: string; childre
               .in("type", ["action", "question_to_me"])
               .neq("chats.priority", "background")
               .is("ws_task_id", null)
-          : supabase.from("requests").select("id", { count: "exact", head: true }).eq("account_id", "business").in("status", ["open", "promised"]).is("ws_task_id", null),
+          : supabase
+              .from("requests")
+              .select("chat_jid, message_at, status, promised_at, snoozed_until, chats(is_group, contact_role)")
+              .eq("account_id", "business")
+              .in("status", ["open", "promised"])
+              .is("ws_task_id", null)
+              .limit(300)
+              .then(async ({ data }) => {
+                const nowIso = new Date().toISOString();
+                const rows = ((data ?? []) as unknown as (OpenItem & { snoozed_until: string | null })[]).filter((r) => !(r.snoozed_until && r.snoozed_until > nowIso));
+                return { count: (await stillOpen(supabase, rows, "business")).length };
+              }),
         supabase.from("accounts").select("connection_status, last_seen_at").eq("id", space).maybeSingle(),
       ])
     : [{ count: 0 }, { data: null }];

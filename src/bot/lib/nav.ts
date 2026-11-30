@@ -16,7 +16,7 @@ export const NAV: Record<BotSpace, NavItem[]> = {
   ],
   business: [
     { href: "/bot", label: "סוף היום", icon: "sun", count: "open" },
-    { href: "/bot/leads", label: "פניות מהפרסום", icon: "megaphone", count: "leads" },
+    { href: "/bot/leads", label: "פניות גיוס", icon: "megaphone", count: "leads" },
     { href: "/bot/topics", label: "תמונת מצב", icon: "topics" },
     { href: "/bot/ask", label: "שאל את הבוט", icon: "ask" },
     { href: "/bot/chats", label: "אנשי קשר", icon: "chats" },

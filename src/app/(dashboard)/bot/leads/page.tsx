@@ -28,8 +28,8 @@ export default async function LeadsPage() {
     <AppShell current="/bot/leads">
       <AutoRefresh seconds={60} />
       <PageBody
-        title="פניות מהפרסום"
-        subtitle="מועמדים שפנו מהמודעה בפייסבוק ומחכים לתשובה שלנו. מי שכבר ענינו לו והכדור אצלו לא מופיע כאן."
+        title="פניות גיוס"
+        subtitle="מועמדים (מהמודעה בפייסבוק ומכל מקום אחר) שמחכים לתשובה שלנו. מי שכבר ענינו לו והכדור אצלו לא מופיע כאן."
       >
         {waiting.length === 0 ? (
           <section className="rounded-2xl border border-dashed border-line p-8 text-center text-muted">
@@ -86,7 +86,7 @@ export default async function LeadsPage() {
               </section>
             ))
         )}
-        {handled > 0 && <p className="text-xs text-muted">עוד {handled} פונים מהפרסום קיבלו מאיתנו תשובה, והכדור אצלם.</p>}
+        {handled > 0 && <p className="text-xs text-muted">עוד {handled} מועמדים קיבלו מאיתנו תשובה, והכדור אצלם.</p>}
       </PageBody>
     </AppShell>
   );

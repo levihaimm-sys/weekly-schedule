@@ -72,7 +72,7 @@ export function waLink(jid: string, phoneJid: string | null): string | null {
 // Cached per request: the menu badge and the page both ask for it.
 export const getAdLeads = cache(loadAdLeads);
 
-async function loadAdLeads(supabase: Db): Promise<{ waiting: (Lead & { link: string | null })[]; handled: number }> {
+async function loadAdLeads(supabase: Db): Promise<{ waiting: (Lead & { link: string | null })[]; handled: number; jids: Set<string> }> {
   const msgs = await allSince(supabase, CAMPAIGN_START);
   const byChat = new Map<string, Msg[]>();
   for (const m of msgs) {
@@ -98,7 +98,17 @@ async function loadAdLeads(supabase: Db): Promise<{ waiting: (Lead & { link: str
     const old = new Set((older ?? []).map((r) => r.chat_jid as string));
     for (const jid of maybe) if (!old.has(jid)) sure.add(jid);
   }
-  if (sure.size === 0) return { waiting: [], handled: 0 };
+  // Every candidate who wrote since the campaign started belongs here too
+  // (recruitment lives in this tab, not in "חשוב").
+  const { data: candidates } = await supabase
+    .from("chats")
+    .select("jid")
+    .eq("account_id", "business")
+    .eq("contact_role", "candidate")
+    .eq("is_group", false)
+    .gte("last_message_at", CAMPAIGN_START);
+  for (const c of candidates ?? []) if (byChat.has(c.jid as string)) sure.add(c.jid as string);
+  if (sure.size === 0) return { waiting: [], handled: 0, jids: sure };
 
   const { data: chats } = await supabase
     .from("chats")
@@ -135,5 +145,5 @@ async function loadAdLeads(supabase: Db): Promise<{ waiting: (Lead & { link: str
     });
   }
   waiting.sort((a, b) => a.waitingSince.localeCompare(b.waitingSince));
-  return { waiting, handled };
+  return { waiting, handled, jids: sure };
 }
