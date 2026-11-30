@@ -24,6 +24,24 @@ export async function setKidsItemStatus(formData: FormData) {
   revalidatePath("/bot/kids");
 }
 
+// Several items at once (the checkboxes on the kids page).
+export async function setKidsItemsStatus(formData: FormData) {
+  const ids = formData.getAll("id").map(String).filter(Boolean).slice(0, 200);
+  const status = String(formData.get("status") ?? "");
+  if (!ids.length || !["done", "dismissed"].includes(status)) return;
+  await assertAccount("personal");
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("kids_items")
+    .update({ status, close_reason: "user", updated_at: new Date().toISOString() })
+    .in("id", ids)
+    .eq("account_id", "personal");
+  if (error) throw new Error("השמירה נכשלה");
+  await logActivity(supabase, "personal", "kids_items", ids[0], { status, count: ids.length });
+  revalidatePath("/bot");
+  revalidatePath("/bot/kids");
+}
+
 // Which child a chat belongs to ("כולם" = all the kids), or none (back to the
 // general day page). A new kids chat is read from the last week on.
 export async function setChatKid(formData: FormData) {

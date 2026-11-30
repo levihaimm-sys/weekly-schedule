@@ -7,6 +7,7 @@ import { israelDay } from "@/bot/lib/format";
 export type KidsItem = {
   id: string;
   chat_jid: string;
+  source_message_id: string;
   kid: string | null;
   day: string | null;
   time: string | null;
@@ -17,7 +18,7 @@ export type KidsItem = {
   chats: { name: string | null } | null;
 };
 
-export const KIDS_COLS = "id, chat_jid, kid, day, time, title, details, kind, needs_parent, chats(name)";
+export const KIDS_COLS = "id, chat_jid, source_message_id, kid, day, time, title, details, kind, needs_parent, chats(name)";
 
 export const KIND_LABELS: Record<string, string> = {
   event: "אירוע",

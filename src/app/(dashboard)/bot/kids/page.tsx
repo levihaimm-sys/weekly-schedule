@@ -3,10 +3,11 @@ import { redirect } from "next/navigation";
 import { AppShell } from "@/bot/components/AppShell";
 import { AutoRefresh } from "@/bot/components/AutoRefresh";
 import { btn } from "@/bot/components/Inbox";
-import { israelDay, israelDayFromToday } from "@/bot/lib/format";
+import { formatWhen, israelDay, israelDayFromToday } from "@/bot/lib/format";
 import { byTime, KIDS_COLS, KIND_LABELS, kidColor, kidsDayLabel, type KidsItem } from "@/bot/lib/kids";
 import { getSpace } from "@/bot/lib/space";
-import { setChatKid, setKidsItemStatus } from "@/bot/actions/kids";
+import { setChatKid, setKidsItemStatus, setKidsItemsStatus } from "@/bot/actions/kids";
+import { BULK_FORM, KidsBulkBar, SelectDay } from "@/bot/components/KidsBulk";
 
 // The kids: one calendar from all the school and after-school chats, so a
 // teacher's weekly overview never gets lost in the group. Each practical
@@ -14,6 +15,8 @@ import { setChatKid, setKidsItemStatus } from "@/bot/actions/kids";
 // own item on its own day.
 
 type Chat = { jid: string; name: string | null; is_group: boolean; kid: string | null };
+const MEDIA_NAMES: Record<string, string> = { image: "תמונה", document: "מסמך", voice: "הודעה קולית", video: "סרטון" };
+type Original ={ id: string; chat_jid: string; sender_name: string | null; sent_at: string; body: string | null; kind: string | null };
 
 export default async function KidsPage({ searchParams }: { searchParams: Promise<{ kid?: string }> }) {
   const { supabase, allowed, space } = await getSpace();
@@ -48,6 +51,14 @@ export default async function KidsPage({ searchParams }: { searchParams: Promise
   const undated = items.filter((i) => !i.day);
   const tomorrow = israelDayFromToday(1);
 
+  // The original messages, shown when a row is opened.
+  const msgIds = [...new Set(items.map((i) => i.source_message_id))];
+  const { data: msgRows } = msgIds.length
+    ? await supabase.from("messages").select("id, chat_jid, sender_name, sent_at, body, kind").eq("account_id", "personal").in("id", msgIds)
+    : { data: [] };
+  const originals = new Map(((msgRows ?? []) as Original[]).map((m) => [`${m.chat_jid}|${m.id}`, m]));
+  const originalOf = (i: KidsItem) => originals.get(`${i.chat_jid}|${i.source_message_id}`) ?? null;
+
   return (
     <AppShell current="/bot/kids">
       <AutoRefresh seconds={120} />
@@ -67,6 +78,8 @@ export default async function KidsPage({ searchParams }: { searchParams: Promise
           )}
         </header>
 
+        <KidsBulkBar action={setKidsItemsStatus} />
+
         {items.length === 0 && (
           <p className="rounded-2xl border border-dashed border-line px-4 py-6 text-center text-muted">אין כרגע שום דבר בלוח בשבועיים הקרובים.</p>
         )}
@@ -80,16 +93,28 @@ export default async function KidsPage({ searchParams }: { searchParams: Promise
                 {soon && <span aria-hidden className="h-6 w-1.5 rounded-full bg-accent" />}
                 {kidsDayLabel(day)}
                 {soon && <span className="text-sm font-normal text-muted">{dateOnly(day)}</span>}
+                {list.length > 1 && (
+                  <span className="ms-auto">
+                    <SelectDay day={day} />
+                  </span>
+                )}
               </h2>
-              <ItemList items={list} />
+              <ItemList items={list} group={day} originalOf={originalOf} />
             </section>
           );
         })}
 
         {undated.length > 0 && (
           <section className="space-y-2">
-            <h2 className="text-lg font-bold">בלי תאריך</h2>
-            <ItemList items={undated} />
+            <h2 className="flex items-center gap-2 text-lg font-bold">
+              בלי תאריך
+              {undated.length > 1 && (
+                <span className="ms-auto">
+                  <SelectDay day="none" />
+                </span>
+              )}
+            </h2>
+            <ItemList items={undated} group="none" originalOf={originalOf} />
           </section>
         )}
 
@@ -163,27 +188,55 @@ function FilterLink({ href, on, label, color }: { href: string; on: boolean; lab
   );
 }
 
-function ItemList({ items }: { items: KidsItem[] }) {
+// A row: a checkbox for the multi-select, the item (click to open the
+// original message), and the done / not relevant buttons.
+function ItemList({ items, group, originalOf }: { items: KidsItem[]; group: string; originalOf: (i: KidsItem) => Original | null }) {
   return (
     <ul className="rounded-2xl border border-line bg-card overflow-hidden divide-y divide-line">
-      {items.map((i) => (
-        <li key={i.id} className={`flex items-start gap-3 px-4 py-3 ${i.needs_parent ? "bg-red-50/50 dark:bg-red-950/20" : ""}`}>
-          <span className={`mt-0.5 shrink-0 rounded-full px-2 text-xs leading-5 font-medium ${kidColor(i.kid)}`}>{i.kid ?? "?"}</span>
-          <div className="min-w-0 flex-1">
-            <p className="leading-snug">
-              {i.time && <b className="tabular-nums">{i.time} · </b>}
-              {i.title}
-              {i.needs_parent && <span className="ms-1.5 rounded bg-red-100 px-1.5 text-xs text-red-700 dark:bg-red-900/50 dark:text-red-300">צריך אותך</span>}
-            </p>
-            {i.details && <p className="text-sm text-muted mt-0.5 leading-snug">{i.details}</p>}
-            <p className="text-xs text-muted mt-0.5">{[KIND_LABELS[i.kind], i.chats?.name].filter(Boolean).join(" · ")}</p>
-          </div>
+      {items.map((i) => {
+        const orig = originalOf(i);
+        return (
+        <li key={i.id} className={`flex items-start gap-3 px-4 py-3 has-[input:checked]:bg-accent-soft ${i.needs_parent ? "bg-red-50/50 dark:bg-red-950/20" : ""}`}>
+          <input type="checkbox" name="id" value={i.id} form={BULK_FORM} data-day={group} aria-label="לבחור" className="mt-1 size-4 shrink-0 cursor-pointer" />
+          <details className="group min-w-0 flex-1">
+            <summary className="flex cursor-pointer list-none items-start gap-3 [&::-webkit-details-marker]:hidden">
+              <span className={`mt-0.5 shrink-0 rounded-full px-2 text-xs leading-5 font-medium ${kidColor(i.kid)}`}>{i.kid ?? "?"}</span>
+              <div className="min-w-0 flex-1">
+                <p className="leading-snug">
+                  {i.time && <b className="tabular-nums">{i.time} · </b>}
+                  {i.title}
+                  {i.needs_parent && <span className="ms-1.5 rounded bg-red-100 px-1.5 text-xs text-red-700 dark:bg-red-900/50 dark:text-red-300">צריך אותך</span>}
+                </p>
+                {i.details && <p className="text-sm text-muted mt-0.5 leading-snug">{i.details}</p>}
+                <p className="text-xs text-muted mt-0.5">
+                  {[KIND_LABELS[i.kind], i.chats?.name].filter(Boolean).join(" · ")}
+                  <span className="ms-1.5 text-accent group-open:hidden">· להודעה המקורית</span>
+                  <span className="ms-1.5 text-accent hidden group-open:inline">· לסגור</span>
+                </p>
+              </div>
+            </summary>
+            <div className="mt-2 rounded-xl border border-line bg-sub px-3 py-2.5 text-sm">
+              {orig ? (
+                <>
+                  <p className="text-xs text-muted mb-1">
+                    {orig.sender_name ?? "לא ידוע"} · {formatWhen(orig.sent_at)}
+                  </p>
+                  <p className="whitespace-pre-wrap leading-relaxed break-words" dir="auto">
+                    {orig.body?.trim() || `(${MEDIA_NAMES[orig.kind ?? ""] ?? "הודעה"} בלי טקסט)`}
+                  </p>
+                </>
+              ) : (
+                <p className="text-muted">ההודעה המקורית כבר לא שמורה.</p>
+              )}
+            </div>
+          </details>
           <div className="flex shrink-0 gap-0.5">
             <StatusButton id={i.id} status="done" label="✓" title="בוצע" />
             <StatusButton id={i.id} status="dismissed" label="✕" title="לא רלוונטי" />
           </div>
         </li>
-      ))}
+        );
+      })}
     </ul>
   );
 }
