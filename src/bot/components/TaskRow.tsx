@@ -2,6 +2,7 @@
 import { ago, formatDay, formatWhen, israelDayFromToday } from "@/bot/lib/format";
 import { Avatar, avatarKey, btn, firstName, SummaryAndQuote, tag } from "@/bot/components/Inbox";
 import { Icon } from "@/bot/components/Icon";
+import { CopyPhone } from "@/bot/components/CopyPhone";
 import { MakeTaskButton, WS_COLS, WsError, type Assignee, type WsLink } from "@/bot/components/WeeklyTask";
 import { FromPersonalTag, WorkMoveButton } from "@/bot/components/WorkMove";
 import { CareMoveButton } from "@/bot/components/CareMove";
@@ -60,14 +61,9 @@ export function TaskStatusButton({ id, account, status, label, kind = "plain" }:
 }
 
 export function ReplyButton({ phone, chatName, sender, at }: { phone: string | null; chatName: string; sender: string; at: string | null }) {
-  if (phone) {
-    return (
-      <a href={`https://wa.me/${phone}`} target="_blank" rel="noopener noreferrer" className={`${btn.plain} inline-flex items-center gap-1.5`}>
-        <Icon name="reply" className="size-4" />
-        להגיב
-      </a>
-    );
-  }
+  // A wa.me link opens a new WhatsApp Web window that asks to log in again,
+  // so copy the number for the search box of the window already open.
+  if (phone) return <CopyPhone phone={phone} className={btn.plain} />;
   return (
     <details className="relative">
       <summary className={`${btn.plain} list-none cursor-pointer inline-flex items-center gap-1.5 [&::-webkit-details-marker]:hidden`}>

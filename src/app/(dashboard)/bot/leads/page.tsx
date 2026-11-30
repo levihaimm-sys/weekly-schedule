@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { AppShell, PageBody } from "@/bot/components/AppShell";
 import { AutoRefresh } from "@/bot/components/AutoRefresh";
+import { CopyPhone } from "@/bot/components/CopyPhone";
 import { formatWhen, KIND_LABELS } from "@/bot/lib/format";
 import { getAdLeads } from "@/bot/lib/leads";
 import { requireSpace } from "@/bot/lib/space";
@@ -63,10 +64,10 @@ export default async function LeadsPage() {
                           >
                             מחכה {waited(l.waitingSince)}
                           </span>
-                          {l.link && (
-                            <a href={l.link} target="_blank" rel="noreferrer" className="ms-auto rounded-xl bg-accent text-background px-3 py-1 text-sm font-medium">
-                              לענות בוואטסאפ
-                            </a>
+                          {l.waPhone && (
+                            <span className="ms-auto">
+                              <CopyPhone phone={l.waPhone} className="rounded-xl bg-accent text-background px-3 py-1 text-sm font-medium" />
+                            </span>
                           )}
                         </div>
                         <ul className="space-y-1 text-sm">

@@ -64,15 +64,16 @@ function localPhone(jid: string | null): string | null {
   return n.startsWith("972") && n.length === 12 ? `0${n.slice(3, 5)}-${n.slice(5, 8)}-${n.slice(8)}` : `+${n}`;
 }
 
-export function waLink(jid: string, phoneJid: string | null): string | null {
+// The number to look the chat up by in WhatsApp (digits, 972...).
+export function waPhone(jid: string, phoneJid: string | null): string | null {
   const j = jid.endsWith("@s.whatsapp.net") ? jid : phoneJid;
-  return j?.endsWith("@s.whatsapp.net") ? `https://wa.me/${j.split("@")[0]}` : null;
+  return j?.endsWith("@s.whatsapp.net") ? j.split("@")[0].split(":")[0] : null;
 }
 
 // Cached per request: the menu badge and the page both ask for it.
 export const getAdLeads = cache(loadAdLeads);
 
-async function loadAdLeads(supabase: Db): Promise<{ waiting: (Lead & { link: string | null })[]; handled: number; jids: Set<string> }> {
+async function loadAdLeads(supabase: Db): Promise<{ waiting: (Lead & { waPhone: string | null })[]; handled: number; jids: Set<string> }> {
   const msgs = await allSince(supabase, CAMPAIGN_START);
   const byChat = new Map<string, Msg[]>();
   for (const m of msgs) {
@@ -117,7 +118,7 @@ async function loadAdLeads(supabase: Db): Promise<{ waiting: (Lead & { link: str
     .in("jid", [...sure]);
   const chatOf = new Map((chats ?? []).map((c) => [c.jid as string, c as { jid: string; name: string | null; phone_jid: string | null }]));
 
-  const waiting: (Lead & { link: string | null })[] = [];
+  const waiting: (Lead & { waPhone: string | null })[] = [];
   let handled = 0;
   for (const jid of sure) {
     const list = byChat.get(jid)!.filter((m) => !NOT_A_REPLY.has(m.kind));
@@ -141,7 +142,7 @@ async function loadAdLeads(supabase: Db): Promise<{ waiting: (Lead & { link: str
       waitingSince: pending[0].sent_at,
       pending,
       answeredBefore: lastMine >= 0,
-      link: waLink(jid, chat?.phone_jid ?? null),
+      waPhone: waPhone(jid, chat?.phone_jid ?? null),
     });
   }
   waiting.sort((a, b) => a.waitingSince.localeCompare(b.waitingSince));
