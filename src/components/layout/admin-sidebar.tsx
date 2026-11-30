@@ -30,6 +30,7 @@ import {
   ChevronDown,
   Megaphone,
   Heart,
+  Backpack,
 } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { logout } from "@/lib/actions/auth";
@@ -165,6 +166,7 @@ export function AdminSidebar({
   // the user may see. Each bot page has its own tabs at the top.
   const onBot = pathname === "/bot" || pathname.startsWith("/bot/");
   const onCare = pathname === "/bot/care";
+  const onKids = pathname === "/bot/kids";
   const botLabels: Record<BotSpace, string> = { personal: "וואטסאפ פרטי", business: "וואטסאפ עסקי" };
   const allSections: NavSection[] = botSpaces.length
     ? [
@@ -178,10 +180,15 @@ export function AdminSidebar({
                 href: `/bot?space=${s}`,
                 label: botLabels[s],
                 icon: MessageCircle,
-                active: onBot && !onCare && currentBotSpace === s,
+                active: onBot && !onCare && !onKids && currentBotSpace === s,
               })),
-            // Mom's care: its own place, from the personal number.
-            ...(botSpaces.includes("personal") ? [{ href: "/bot/care?space=personal", label: "אמא", icon: Heart, active: onCare }] : []),
+            // Mom's care and the kids' school: their own places, from the personal number.
+            ...(botSpaces.includes("personal")
+              ? [
+                  { href: "/bot/care?space=personal", label: "אמא", icon: Heart, active: onCare },
+                  { href: "/bot/kids?space=personal", label: "ילדים", icon: Backpack, active: onKids },
+                ]
+              : []),
           ],
         },
         ...navSections.slice(1),

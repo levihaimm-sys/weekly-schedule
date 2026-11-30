@@ -1,0 +1,42 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { logActivity } from "@/bot/lib/activity";
+import { assertAccount, createClient } from "@/bot/lib/db";
+
+// The kids' page (personal number only).
+
+// ✓ done / ✕ not relevant on a calendar item, or back to open.
+export async function setKidsItemStatus(formData: FormData) {
+  const id = String(formData.get("id") ?? "");
+  const status = String(formData.get("status") ?? "");
+  if (!id || !["open", "done", "dismissed"].includes(status)) return;
+  await assertAccount("personal");
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("kids_items")
+    .update({ status, close_reason: status === "open" ? null : "user", updated_at: new Date().toISOString() })
+    .eq("id", id)
+    .eq("account_id", "personal");
+  if (error) throw new Error("השמירה נכשלה");
+  await logActivity(supabase, "personal", "kids_item", id, { status });
+  revalidatePath("/bot");
+  revalidatePath("/bot/kids");
+}
+
+// Which child a chat belongs to ("כולם" = all the kids), or none (back to the
+// general day page). A new kids chat is read from the last week on.
+export async function setChatKid(formData: FormData) {
+  const jid = String(formData.get("jid") ?? "");
+  const kid = String(formData.get("kid") ?? "").trim().slice(0, 40) || null;
+  if (!jid) return;
+  await assertAccount("personal");
+  const supabase = await createClient();
+  const fields = kid ? { kid, care: null } : { kid: null, last_kids_at: null };
+  const { error } = await supabase.from("chats").update(fields).eq("account_id", "personal").eq("jid", jid);
+  if (error) throw new Error("השמירה נכשלה");
+  await supabase.from("kids_items").update({ kid }).eq("account_id", "personal").eq("chat_jid", jid).eq("status", "open").not("kid", "is", null);
+  await logActivity(supabase, "personal", "kids_chat", jid, { kid });
+  revalidatePath("/bot");
+  revalidatePath("/bot/kids");
+}

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Icon } from "@/bot/components/Icon";
-import { minutesAgo } from "@/bot/lib/format";
+import { israelDayFromToday, minutesAgo } from "@/bot/lib/format";
 import { getAdLeads } from "@/bot/lib/leads";
 import { stillOpen, type OpenItem } from "@/bot/lib/open-requests";
 import { NAV, NAV_EXTRA, type NavItem } from "@/bot/lib/nav";
@@ -39,6 +39,7 @@ export async function AppShell({ current, children }: { current: string; childre
               .eq("status", "open")
               .in("type", ["action", "question_to_me"])
               .neq("chats.priority", "background")
+              .is("chats.kid", null)
               .is("ws_task_id", null)
               .not("care", "is", true)
           : supabase
@@ -71,7 +72,20 @@ export async function AppShell({ current, children }: { current: string; childre
             .or(`snoozed_until.is.null,snoozed_until.lte.${new Date().toISOString()}`)
         ).count ?? 0)
       : 0;
-  const counts: Record<string, number> = { open: open ?? 0, leads, care };
+  // The kids: what needs the father today and tomorrow.
+  const kids =
+    space === "personal"
+      ? ((
+          await supabase
+            .from("kids_items")
+            .select("id", { count: "exact", head: true })
+            .eq("account_id", "personal")
+            .eq("status", "open")
+            .eq("needs_parent", true)
+            .in("day", [israelDayFromToday(0), israelDayFromToday(1)])
+        ).count ?? 0)
+      : 0;
+  const counts: Record<string, number> = { open: open ?? 0, leads, care, kids };
   const seen = minutesAgo(acc?.last_seen_at);
   const connected = acc?.connection_status === "connected" && seen !== null && seen < 3;
 

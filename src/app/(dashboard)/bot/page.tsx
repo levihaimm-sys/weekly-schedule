@@ -7,6 +7,7 @@ import { getAssignees, MovedToTasks } from "@/bot/components/WeeklyTask";
 import { israelStartOfDay } from "@/bot/lib/business-hours";
 import { israelDay, israelDayFromToday, longToday } from "@/bot/lib/format";
 import { getSpace } from "@/bot/lib/space";
+import { KidsSoon, loadKidsSoon } from "@/bot/components/KidsSoon";
 import { loadAvatars } from "@/bot/lib/avatars";
 import { stillOpen } from "@/bot/lib/open-requests";
 
@@ -100,11 +101,12 @@ function RememberList({ remember }: { remember: Task[] }) {
 async function PersonalDay() {
   const { supabase } = await getSpace();
   const start = israelStartOfDay().toISOString();
-  const [{ data: openRows }, { data: closedRows }, { data: acc }, assignees] = await Promise.all([
+  const [{ data: openRows }, { data: closedRows }, { data: acc }, assignees, kids] = await Promise.all([
     supabase.from("tasks").select(TASK_COLS).eq("account_id", "personal").eq("status", "open").order("message_at", { ascending: false }).limit(300),
     supabase.from("tasks").select(TASK_COLS).eq("account_id", "personal").eq("status", "auto_done").neq("close_reason", "קראת את ההודעה בטלפון").gte("closed_at", start).order("closed_at", { ascending: false }).limit(50),
     supabase.from("accounts").select("me_jids").eq("id", "personal").maybeSingle(),
     getAssignees(supabase),
+    loadKidsSoon(supabase),
   ]);
   // Tasks from his own messages are his promises ("אשלח לך מחר").
   const meJids = new Set((acc?.me_jids ?? []) as string[]);
@@ -112,14 +114,15 @@ async function PersonalDay() {
   // Postponed items stay out of sight until their day comes.
   const nowIso = new Date().toISOString();
   const isSnoozed = (t: { snoozed_until?: string | null }) => Boolean(t.snoozed_until && t.snoozed_until > nowIso);
-  // Work from the personal number lives in the nonprofit space, and mom's
-  // care in its own page, not here.
-  const allOpen = ((openRows ?? []) as unknown as Task[]).filter((t) => t.work !== true && t.care !== true);
+  // Work from the personal number lives in the nonprofit space, mom's care
+  // and the kids' school chats in their own pages, not here.
+  const elsewhere = (t: Task) => t.work === true || t.care === true || Boolean(t.chats?.kid);
+  const allOpen = ((openRows ?? []) as unknown as Task[]).filter((t) => !elsewhere(t));
   const snoozed = allOpen.filter(isSnoozed).sort((a, b) => a.snoozed_until!.localeCompare(b.snoozed_until!));
   const open = allOpen.filter((t) => !isSnoozed(t));
   const missed = open.filter((t) => !isToRemember(t) && !t.ws_task_id);
   const moved = open.filter((t) => t.ws_task_id);
-  const closedToday = ((closedRows ?? []) as unknown as Task[]).filter((t) => t.work !== true && t.care !== true);
+  const closedToday = ((closedRows ?? []) as unknown as Task[]).filter((t) => !elsewhere(t));
 
   const remember = rememberOf(open);
   const avatars = await loadAvatars(supabase, missed);
@@ -152,6 +155,8 @@ async function PersonalDay() {
         )}
         <MovedToTasks items={moved.map((t) => ({ id: t.id, who: t.sender_name ?? t.chats?.name ?? "", summary: t.summary, ws_status: t.ws_status }))} />
       </Section>
+
+      <KidsSoon days={kids} />
 
       <Section
         title="לזכור"
