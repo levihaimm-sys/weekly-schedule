@@ -4,11 +4,13 @@
 
 export type BotSpace = "personal" | "business";
 // count: which number to show next to the tab ("open" = open items, "leads" = ad leads waiting for us).
-export type NavItem = { href: string; label: string; icon: string; count?: "open" | "leads" };
+// "care" = open requests in mom's care page.
+export type NavItem = { href: string; label: string; icon: string; count?: "open" | "leads" | "care" };
 
 export const NAV: Record<BotSpace, NavItem[]> = {
   personal: [
     { href: "/bot", label: "סוף היום", icon: "sun", count: "open" },
+    { href: "/bot/care", label: "אמא", icon: "heart", count: "care" },
     { href: "/bot/topics", label: "תמונת מצב", icon: "topics" },
     { href: "/bot/ask", label: "שאל את הבוט", icon: "ask" },
     { href: "/bot/chats", label: "צ'אטים", icon: "chats" },

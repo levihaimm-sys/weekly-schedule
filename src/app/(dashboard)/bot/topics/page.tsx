@@ -4,6 +4,7 @@ import { AutoRefresh } from "@/bot/components/AutoRefresh";
 import { btn } from "@/bot/components/Inbox";
 import { SnoozeButton, SnoozedList } from "@/bot/components/TaskRow";
 import { FromPersonalTag, WorkMoveButton } from "@/bot/components/WorkMove";
+import { CareMoveButton } from "@/bot/components/CareMove";
 import { formatWhen } from "@/bot/lib/format";
 import { requireSpace } from "@/bot/lib/space";
 import { setTopicStatus } from "@/bot/actions/topics";
@@ -24,6 +25,7 @@ type Topic = {
   last_activity_at: string | null;
   updated_at: string;
   work: boolean | null;
+  care: boolean | null;
   snoozed_until: string | null;
 };
 
@@ -34,7 +36,7 @@ export default async function TopicsPage({ searchParams }: { searchParams: Promi
 
   // Work topics from the personal number belong to the nonprofit space (and
   // only for users who may see the personal account).
-  const cols = "id, account_id, title, status, closed_by, summary, decided, waiting_on_me, waiting_on_others, next_step, chat_jids, history, last_activity_at, updated_at, work, snoozed_until";
+  const cols = "id, account_id, title, status, closed_by, summary, decided, waiting_on_me, waiting_on_others, next_step, chat_jids, history, last_activity_at, updated_at, work, care, snoozed_until";
   const base = () =>
     supabase
       .from("topics")
@@ -46,7 +48,8 @@ export default async function TopicsPage({ searchParams }: { searchParams: Promi
     active === "personal" ? base().eq("account_id", "personal").or("work.is.null,work.eq.false") : base().eq("account_id", active),
     active === "business" && allowed.includes("personal") ? base().eq("account_id", "personal").eq("work", true) : Promise.resolve({ data: [] }),
   ]);
-  const fetched = [...((data ?? []) as Topic[]), ...((workData ?? []) as Topic[])].sort((a, b) =>
+  // Mom's care has its own page.
+  const fetched = [...((data ?? []) as Topic[]), ...((workData ?? []) as Topic[])].filter((t) => t.care !== true).sort((a, b) =>
     (b.last_activity_at ?? "").localeCompare(a.last_activity_at ?? ""),
   );
   // Postponed topics stay out of sight until their day comes.
@@ -183,6 +186,7 @@ function TopicCard({ topic: t, chatName, fromPersonal }: { topic: Topic; chatNam
             <SnoozeButton table="topics" id={t.id} />
             <StatusButton id={t.id} status="dismissed" label="לא נושא בשבילי" className={btn.plain} />
             {t.account_id === "personal" && <WorkMoveButton table="topics" id={t.id} work={t.work} />}
+            {t.account_id === "personal" && !t.work && <CareMoveButton table="topics" id={t.id} care={t.care} />}
           </>
         ) : (
           <StatusButton id={t.id} status="active" label="פתח מחדש" className={btn.plain} />

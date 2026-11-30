@@ -19,6 +19,7 @@ const PATHS: Record<string, string> = {
   learn: "M9 18h6M10 21h4M12 3a6 6 0 00-3.5 10.9c.6.4 1 1.1 1 1.8V16h5v-.3c0-.7.4-1.4 1-1.8A6 6 0 0012 3z",
   megaphone: "M4 10v4h3l7 4V6l-7 4zM18 9a4 4 0 010 6M7 14l1.5 5h2.5L10 14",
   clock:"M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l3 2",
+  heart: "M12 20s-7-4.4-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.6-7 10-7 10z",
 };
 
 export function Icon({ name, className = "size-[18px]" }: { name: keyof typeof PATHS | string; className?: string }) {

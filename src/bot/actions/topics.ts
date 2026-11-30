@@ -20,4 +20,5 @@ export async function setTopicStatus(formData: FormData) {
   if (error) throw new Error("השמירה נכשלה");
   if (row) await logActivity(supabase, row.account_id, "topic_status", id, { status, title: row.title });
   revalidatePath("/bot/topics");
+  revalidatePath("/bot/care");
 }

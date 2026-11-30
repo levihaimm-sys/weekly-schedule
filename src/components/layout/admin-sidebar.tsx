@@ -29,6 +29,7 @@ import {
   MessageCircle,
   ChevronDown,
   Megaphone,
+  Heart,
 } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { logout } from "@/lib/actions/auth";
@@ -163,20 +164,25 @@ export function AdminSidebar({
   // WhatsApp bot (/bot): a group right under the dashboard, one link per world
   // the user may see. Each bot page has its own tabs at the top.
   const onBot = pathname === "/bot" || pathname.startsWith("/bot/");
+  const onCare = pathname === "/bot/care";
   const botLabels: Record<BotSpace, string> = { personal: "וואטסאפ פרטי", business: "וואטסאפ עסקי" };
   const allSections: NavSection[] = botSpaces.length
     ? [
         navSections[0],
         {
           title: "וואטסאפ",
-          items: (["personal", "business"] as BotSpace[])
-            .filter((s) => botSpaces.includes(s))
-            .map((s) => ({
-              href: `/bot?space=${s}`,
-              label: botLabels[s],
-              icon: MessageCircle,
-              active: onBot && currentBotSpace === s,
-            })),
+          items: [
+            ...(["personal", "business"] as BotSpace[])
+              .filter((s) => botSpaces.includes(s))
+              .map((s) => ({
+                href: `/bot?space=${s}`,
+                label: botLabels[s],
+                icon: MessageCircle,
+                active: onBot && !onCare && currentBotSpace === s,
+              })),
+            // Mom's care: its own place, from the personal number.
+            ...(botSpaces.includes("personal") ? [{ href: "/bot/care?space=personal", label: "אמא", icon: Heart, active: onCare }] : []),
+          ],
         },
         ...navSections.slice(1),
       ]

@@ -112,13 +112,14 @@ async function PersonalDay() {
   // Postponed items stay out of sight until their day comes.
   const nowIso = new Date().toISOString();
   const isSnoozed = (t: { snoozed_until?: string | null }) => Boolean(t.snoozed_until && t.snoozed_until > nowIso);
-  // Work from the personal number lives in the nonprofit space, not here.
-  const allOpen = ((openRows ?? []) as unknown as Task[]).filter((t) => t.work !== true);
+  // Work from the personal number lives in the nonprofit space, and mom's
+  // care in its own page, not here.
+  const allOpen = ((openRows ?? []) as unknown as Task[]).filter((t) => t.work !== true && t.care !== true);
   const snoozed = allOpen.filter(isSnoozed).sort((a, b) => a.snoozed_until!.localeCompare(b.snoozed_until!));
   const open = allOpen.filter((t) => !isSnoozed(t));
   const missed = open.filter((t) => !isToRemember(t) && !t.ws_task_id);
   const moved = open.filter((t) => t.ws_task_id);
-  const closedToday = ((closedRows ?? []) as unknown as Task[]).filter((t) => t.work !== true);
+  const closedToday = ((closedRows ?? []) as unknown as Task[]).filter((t) => t.work !== true && t.care !== true);
 
   const remember = rememberOf(open);
   const avatars = await loadAvatars(supabase, missed);

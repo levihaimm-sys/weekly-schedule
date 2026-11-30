@@ -4,6 +4,7 @@ import { Avatar, avatarKey, btn, firstName, SummaryAndQuote, tag } from "@/bot/c
 import { Icon } from "@/bot/components/Icon";
 import { MakeTaskButton, WS_COLS, WsError, type Assignee, type WsLink } from "@/bot/components/WeeklyTask";
 import { FromPersonalTag, WorkMoveButton } from "@/bot/components/WorkMove";
+import { CareMoveButton } from "@/bot/components/CareMove";
 
 export type Task = WsLink & {
   id: string;
@@ -23,10 +24,11 @@ export type Task = WsLink & {
   sender_jid?: string | null;
   snoozed_until?: string | null;
   work?: boolean | null;
+  care?: boolean | null;
   chats: { name: string | null; is_group: boolean; phone_jid: string | null; work: boolean | null; priority: string | null } | null;
 };
 
-export const TASK_COLS = `id, account_id, chat_jid, source_message_id, sender_name, sender_jid, message_at, quote, summary, type, due_at, urgent, status, close_reason, closed_at, snoozed_until, work, ${WS_COLS}, chats(name, is_group, phone_jid, work, priority)`;
+export const TASK_COLS = `id, account_id, chat_jid, source_message_id, sender_name, sender_jid, message_at, quote, summary, type, due_at, urgent, status, close_reason, closed_at, snoozed_until, work, care, ${WS_COLS}, chats(name, is_group, phone_jid, work, priority)`;
 
 export const TYPE_LABELS: Record<Task["type"], string> = {
   action: "לעשות",
@@ -178,7 +180,8 @@ export function MissedTaskCard({ t, promise = false, assignees = [], fromPersona
         <SnoozeButton table="tasks" id={t.id} />
         <TaskStatusButton id={t.id} account={t.account_id} status="dismissed" label="לא חשוב" kind="quiet" />
         <TeachBot t={t} good="טוב שהצגת" bad="לא היה צריך" placeholder="למה כן או למה לא?" />
-        {t.account_id === "personal" && <WorkMoveButton table="tasks" id={t.id} work={t.work} />}
+        {t.account_id === "personal" && !t.care && <WorkMoveButton table="tasks" id={t.id} work={t.work} />}
+        {t.account_id === "personal" && !t.work && <CareMoveButton table="tasks" id={t.id} care={t.care} />}
       </div>
       <WsError item={t} />
     </li>
@@ -211,7 +214,8 @@ export function RememberRow({ t, fromPersonal = false }: { t: Task; fromPersonal
       <div className="flex flex-wrap gap-1 ps-5">
         <SnoozeButton table="tasks" id={t.id} />
         <TeachBot t={t} good="חשוב לזכור" bad="לא צריך לזכור" placeholder="מה חשוב לך לזכור ומה לא? למשל: מהקבוצה של הכיתה רק תשלומים וטפסים" />
-        {t.account_id === "personal" && <WorkMoveButton table="tasks" id={t.id} work={t.work} />}
+        {t.account_id === "personal" && !t.care && <WorkMoveButton table="tasks" id={t.id} work={t.work} />}
+        {t.account_id === "personal" && !t.work && <CareMoveButton table="tasks" id={t.id} care={t.care} />}
       </div>
     </li>
   );

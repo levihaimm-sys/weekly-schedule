@@ -40,6 +40,7 @@ export async function AppShell({ current, children }: { current: string; childre
               .in("type", ["action", "question_to_me"])
               .neq("chats.priority", "background")
               .is("ws_task_id", null)
+              .not("care", "is", true)
           : supabase
               .from("requests")
               .select("chat_jid, message_at, status, promised_at, snoozed_until, chats(is_group, contact_role)")
@@ -56,7 +57,21 @@ export async function AppShell({ current, children }: { current: string; childre
       ])
     : [{ count: 0 }, { data: null }];
   const leads = space === "business" ? (await getAdLeads(supabase).catch(() => null))?.waiting.length ?? 0 : 0;
-  const counts: Record<string, number> = { open: open ?? 0, leads };
+  // Mom's care: open requests and promises in its own place.
+  const care =
+    space === "personal"
+      ? ((
+          await supabase
+            .from("tasks")
+            .select("id", { count: "exact", head: true })
+            .eq("account_id", "personal")
+            .eq("status", "open")
+            .eq("care", true)
+            .in("type", ["action", "question_to_me"])
+            .or(`snoozed_until.is.null,snoozed_until.lte.${new Date().toISOString()}`)
+        ).count ?? 0)
+      : 0;
+  const counts: Record<string, number> = { open: open ?? 0, leads, care };
   const seen = minutesAgo(acc?.last_seen_at);
   const connected = acc?.connection_status === "connected" && seen !== null && seen < 3;
 

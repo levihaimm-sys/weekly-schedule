@@ -1,0 +1,424 @@
+import { redirect } from "next/navigation";
+import { AppShell } from "@/bot/components/AppShell";
+import { AutoRefresh } from "@/bot/components/AutoRefresh";
+import { btn, Section } from "@/bot/components/Inbox";
+import { isToRemember, MissedTaskCard, RememberRow, SnoozedList, SnoozeButton, TASK_COLS, type Task } from "@/bot/components/TaskRow";
+import { CareMoveButton } from "@/bot/components/CareMove";
+import { getAssignees } from "@/bot/components/WeeklyTask";
+import { loadAvatars } from "@/bot/lib/avatars";
+import { formatWhen, israelDay } from "@/bot/lib/format";
+import { getSpace } from "@/bot/lib/space";
+import { setChatCare } from "@/bot/actions/care";
+import { setTopicStatus } from "@/bot/actions/topics";
+
+// Mom's care: everything about Haim's mother and her treatment, apart from
+// the rest of his private WhatsApp. Built from the care chats (the siblings'
+// forum, Netanel, the family group with Netanel) and mom-related messages
+// anywhere else, including what the bot read in images and PDFs.
+
+type CareData = {
+  overview?: string;
+  diagnosis?: string | null;
+  treatment?: string | null;
+  next_up?: string | null;
+  todo?: { what: string; who: string | null; due: string | null }[];
+  appointments?: { date: string | null; time: string | null; what: string; where: string | null; who_goes: string | null; notes: string | null }[];
+  medications?: { name: string; how: string | null; notes: string | null }[];
+  care_team?: { name: string; role: string; contact: string | null }[];
+  family?: { who: string; does: string }[];
+  waiting_on_others?: { who: string; what: string }[];
+  open_questions?: string[];
+  documents?: { date: string | null; title: string; gist: string }[];
+  updates?: { date: string; text: string }[];
+};
+
+type Topic = {
+  id: string;
+  title: string;
+  summary: string;
+  waiting_on_me: string[];
+  next_step: string | null;
+  last_activity_at: string | null;
+  care: boolean | null;
+};
+
+const OWNER = "חיים";
+
+export default async function CarePage() {
+  const { supabase, allowed, space } = await getSpace();
+  if (!allowed.includes("personal")) redirect("/bot");
+  if (space !== "personal") redirect("/bot/care?space=personal");
+
+  const [{ data: file }, { data: taskRows }, { data: topicRows }, { data: chatRows }, { data: acc }, assignees] = await Promise.all([
+    supabase.from("care_file").select("data, history, updated_at, covered_until").eq("account_id", "personal").maybeSingle(),
+    supabase.from("tasks").select(TASK_COLS).eq("account_id", "personal").eq("status", "open").eq("care", true).order("message_at", { ascending: false }).limit(200),
+    supabase
+      .from("topics")
+      .select("id, title, summary, waiting_on_me, next_step, last_activity_at, care")
+      .eq("account_id", "personal")
+      .eq("status", "active")
+      .eq("care", true)
+      .order("last_activity_at", { ascending: false, nullsFirst: false })
+      .limit(30),
+    supabase.from("chats").select("jid, name, is_group, care, priority, last_message_at").eq("account_id", "personal").neq("priority", "ignore").order("last_message_at", { ascending: false, nullsFirst: false }).limit(400),
+    supabase.from("accounts").select("me_jids").eq("id", "personal").maybeSingle(),
+    getAssignees(supabase),
+  ]);
+
+  const data = (file?.data ?? {}) as CareData;
+  const history = (file?.history ?? []) as { at: string; change: string }[];
+  const nowIso = new Date().toISOString();
+  const isSnoozed = (t: Task) => Boolean(t.snoozed_until && t.snoozed_until > nowIso);
+  const all = (taskRows ?? []) as unknown as Task[];
+  const open = all.filter((t) => !isSnoozed(t));
+  const meJids = new Set(((acc?.me_jids ?? []) as string[]));
+  const isPromise = (t: Task) => Boolean(t.sender_jid && meJids.has(t.sender_jid));
+  const mine = open.filter((t) => !isToRemember(t) && !t.ws_task_id);
+  const remember = open.filter(isToRemember).sort((a, b) => (a.due_at ?? "9999").localeCompare(b.due_at ?? "9999"));
+  const snoozedItems = all
+    .filter(isSnoozed)
+    .map((t) => ({ table: "tasks" as const, id: t.id, who: t.sender_name ?? t.chats?.name ?? "", summary: t.summary, until: t.snoozed_until! }));
+  const avatars = await loadAvatars(supabase, mine);
+  const topics = (topicRows ?? []) as Topic[];
+  const chats = (chatRows ?? []) as { jid: string; name: string | null; is_group: boolean; care: boolean | null }[];
+  const careChats = chats.filter((c) => c.care === true);
+  const otherChats = chats.filter((c) => c.care !== true && c.name);
+
+  const today = israelDay(new Date());
+  const appointments = (data.appointments ?? []).filter((a) => !a.date || a.date >= today);
+  const myTodo = (data.todo ?? []).filter((t) => t.who?.includes(OWNER));
+  const otherTodo = (data.todo ?? []).filter((t) => !t.who?.includes(OWNER));
+  const hasFile = Boolean(file?.data && Object.keys(file.data).length);
+
+  return (
+    <AppShell current="/bot/care">
+      <AutoRefresh seconds={120} />
+      <main className="mx-auto max-w-3xl px-4 md:px-8 py-6 md:py-10 space-y-10">
+        <header className="space-y-2">
+          <h1 className="text-3xl font-bold text-balance">אמא</h1>
+          <p className="text-sm text-muted">
+            הכול על הטיפול באמא במקום אחד, מתוך {careChats.length ? careChats.map((c) => c.name).join(", ") : "השיחות שסימנת"}, כולל מה שהבוט קרא בתמונות ובמסמכים ושמע בהקלטות.
+            {file?.updated_at && <> עודכן {formatWhen(file.updated_at)}.</>}
+          </p>
+        </header>
+
+        {!hasFile && (
+          <p className="rounded-2xl border border-dashed border-line px-4 py-6 text-center text-muted">
+            הבוט בונה עכשיו את התיק של אמא מכל ההודעות בשיחות האלה. זה לוקח כמה דקות, והעמוד יתעדכן לבד.
+          </p>
+        )}
+
+        {hasFile && (data.next_up || data.overview) && (
+          <section className="rounded-2xl border border-line bg-card p-5 space-y-3">
+            {data.next_up && (
+              <p className="rounded-xl bg-accent-soft px-3 py-2">
+                <b>הכי חשוב עכשיו:</b> {data.next_up}
+              </p>
+            )}
+            {data.overview && <p className="leading-relaxed">{data.overview}</p>}
+            {history[0]?.change && (
+              <p className="text-sm text-muted">
+                <b>חדש:</b> {history[0].change}
+              </p>
+            )}
+          </section>
+        )}
+
+        <Section title="מחכה לך" tone="important" hint="בקשות ושאלות אליך בענייני אמא שלא הגבת עליהן, ודברים שהבטחת. כשאתה עונה בוואטסאפ, הם יורדים מכאן לבד." count={mine.length + myTodo.length}>
+          {mine.length === 0 && myTodo.length === 0 ? (
+            <Empty text="אין כרגע משהו שמחכה לך." />
+          ) : (
+            <>
+              {mine.length > 0 && (
+                <ul className="space-y-3">
+                  {mine.map((t) => (
+                    <MissedTaskCard key={t.id} t={t} promise={isPromise(t)} assignees={assignees} avatars={avatars} />
+                  ))}
+                </ul>
+              )}
+              {myTodo.length > 0 && (
+                <Box>
+                  {myTodo.map((t, i) => (
+                    <Row key={i} main={t.what} sub={t.due ? `עד ${dayLabel(t.due)}` : null} />
+                  ))}
+                </Box>
+              )}
+            </>
+          )}
+          <SnoozedList items={snoozedItems} />
+        </Section>
+
+        {appointments.length > 0 && (
+          <Section title="תורים וטיפולים" tone="remember" count={appointments.length}>
+            <Box>
+              {appointments.map((a, i) => (
+                <Row
+                  key={i}
+                  main={
+                    <>
+                      <b>{[a.date ? dayLabel(a.date) : "בלי תאריך", a.time].filter(Boolean).join(" ")}</b> · {a.what}
+                    </>
+                  }
+                  sub={[a.where, a.who_goes && `הולך/ת: ${a.who_goes}`, a.notes].filter(Boolean).join(" · ") || null}
+                />
+              ))}
+            </Box>
+          </Section>
+        )}
+
+        {otherTodo.length > 0 && (
+          <Section title="משימות המשפחה" hint="מה צריך לעשות סביב אמא, ומי לקח על עצמו." count={otherTodo.length}>
+            <Box>
+              {otherTodo.map((t, i) => (
+                <Row key={i} main={t.what} sub={[t.who ? `אצל ${t.who}` : "עוד אף אחד לא לקח", t.due && `עד ${dayLabel(t.due)}`].filter(Boolean).join(" · ")} warn={!t.who} />
+              ))}
+            </Box>
+          </Section>
+        )}
+
+        {remember.length > 0 && (
+          <Section title="לזכור" tone="remember" count={remember.length}>
+            <ul className="rounded-2xl border border-line bg-card overflow-hidden divide-y divide-line">
+              {remember.map((t) => (
+                <RememberRow key={t.id} t={t} />
+              ))}
+            </ul>
+          </Section>
+        )}
+
+        {((data.waiting_on_others?.length ?? 0) > 0 || (data.open_questions?.length ?? 0) > 0) && (
+          <Section title="פתוח">
+            {(data.waiting_on_others?.length ?? 0) > 0 && (
+              <Card title="מחכים לאחרים">
+                {data.waiting_on_others!.map((w, i) => (
+                  <li key={i}>
+                    <b>{w.who}</b>: {w.what}
+                  </li>
+                ))}
+              </Card>
+            )}
+            {(data.open_questions?.length ?? 0) > 0 && (
+              <Card title="שאלות והחלטות פתוחות">
+                {data.open_questions!.map((q, i) => (
+                  <li key={i}>{q}</li>
+                ))}
+              </Card>
+            )}
+          </Section>
+        )}
+
+        {(data.diagnosis || data.treatment) && (
+          <Section title="המחלה והטיפול">
+            <div className="rounded-2xl border border-line bg-card p-5 space-y-3 leading-relaxed">
+              {data.diagnosis && (
+                <p>
+                  <b>מה ידוע:</b> {data.diagnosis}
+                </p>
+              )}
+              {data.treatment && (
+                <p>
+                  <b>הטיפול:</b> {data.treatment}
+                </p>
+              )}
+            </div>
+          </Section>
+        )}
+
+        {(data.medications?.length ?? 0) > 0 && (
+          <Section title="תרופות">
+            <Box>
+              {data.medications!.map((m, i) => (
+                <Row key={i} main={<b>{m.name}</b>} sub={[m.how, m.notes].filter(Boolean).join(" · ") || null} />
+              ))}
+            </Box>
+          </Section>
+        )}
+
+        {((data.care_team?.length ?? 0) > 0 || (data.family?.length ?? 0) > 0) && (
+          <Section title="אנשים">
+            {(data.care_team?.length ?? 0) > 0 && (
+              <Card title="צוות מטפל ואנשי קשר">
+                {data.care_team!.map((p, i) => (
+                  <li key={i}>
+                    <b>{p.name}</b> · {p.role}
+                    {p.contact && <> · <Contact value={p.contact} /></>}
+                  </li>
+                ))}
+              </Card>
+            )}
+            {(data.family?.length ?? 0) > 0 && (
+              <Card title="מי במשפחה עושה מה">
+                {data.family!.map((f, i) => (
+                  <li key={i}>
+                    <b>{f.who}</b>: {f.does}
+                  </li>
+                ))}
+              </Card>
+            )}
+          </Section>
+        )}
+
+        {(data.documents?.length ?? 0) > 0 && (
+          <Section title="מסמכים ותמונות" hint="מה שהבוט קרא במסמכים ובתמונות שנשלחו לשיחות.">
+            <Box>
+              {data.documents!.map((d, i) => (
+                <Row key={i} main={<b>{d.title}</b>} sub={[d.date && dayLabel(d.date), d.gist].filter(Boolean).join(" · ")} />
+              ))}
+            </Box>
+          </Section>
+        )}
+
+        {topics.length > 0 && (
+          <Section title="נושאים" hint="כרטיס לכל עניין מתמשך סביב אמא." count={topics.length}>
+            <ul className="space-y-3">
+              {topics.map((t) => (
+                <li key={t.id} className="rounded-2xl border border-line bg-card p-4 space-y-2">
+                  <h3 className="font-bold text-accent">{t.title}</h3>
+                  <p className="text-sm leading-relaxed">{t.summary}</p>
+                  {t.waiting_on_me?.length > 0 && (
+                    <ul className="list-disc pr-5 text-sm">
+                      {t.waiting_on_me.map((w, i) => (
+                        <li key={i}>
+                          <b>מחכה לך:</b> {w}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {t.next_step && (
+                    <p className="text-sm">
+                      <b>הצעד הבא:</b> {t.next_step}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap gap-1.5">
+                    <TopicButton id={t.id} status="resolved" label="העניין הסתיים" className={btn.plain} />
+                    <SnoozeButton table="topics" id={t.id} />
+                    <CareMoveButton table="topics" id={t.id} care={t.care} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )}
+
+        {(data.updates?.length ?? 0) > 0 && (
+          <details className="rounded-2xl border border-line bg-card p-4">
+            <summary className="cursor-pointer font-bold">ציר זמן ({data.updates!.length})</summary>
+            <ul className="mt-3 space-y-1.5 text-sm">
+              {data.updates!.map((u, i) => (
+                <li key={i}>
+                  <span className="text-muted">{dayLabel(u.date)}</span> · {u.text}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+
+        <details className="text-sm">
+          <summary className="cursor-pointer text-muted hover:text-foreground w-fit">השיחות של אמא ({careChats.length})</summary>
+          <div className="mt-3 rounded-2xl border border-line bg-card p-4 space-y-3">
+            <p className="text-muted">כל מה שנכתב בשיחות האלה מגיע לכאן, והבוט קורא בהן גם תמונות ומסמכים. מהשיחות האחרות מגיע לכאן רק מה שקשור לאמא.</p>
+            <ul className="divide-y divide-line">
+              {careChats.map((c) => (
+                <li key={c.jid} className="flex items-center justify-between gap-2 py-2">
+                  <span>
+                    {c.is_group ? "👥 " : "👤 "}
+                    {c.name ?? c.jid.split("@")[0]}
+                  </span>
+                  <ChatCareButton jid={c.jid} care={false} label="להוציא" />
+                </li>
+              ))}
+            </ul>
+            <form action={setChatCare} className="flex flex-wrap items-center gap-2">
+              <input type="hidden" name="care" value="true" />
+              <select name="jid" required className="min-w-0 flex-1 rounded-lg border border-line bg-card px-2 py-1.5">
+                <option value="">להוסיף שיחה…</option>
+                {otherChats.map((c) => (
+                  <option key={c.jid} value={c.jid}>
+                    {c.is_group ? "👥 " : "👤 "}
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+              <button className={btn.plain}>להוסיף</button>
+            </form>
+          </div>
+        </details>
+      </main>
+    </AppShell>
+  );
+}
+
+// "2026-12-03" -> "ד' 3/12", today/tomorrow by name.
+function dayLabel(day: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}/.test(day)) return day;
+  const d = new Date(`${day.slice(0, 10)}T12:00:00Z`);
+  const today = israelDay(new Date());
+  const tomorrow = israelDay(new Date(Date.now() + 86_400_000));
+  if (day.slice(0, 10) === today) return "היום";
+  if (day.slice(0, 10) === tomorrow) return "מחר";
+  const wd = d.toLocaleDateString("he-IL", { timeZone: "Asia/Jerusalem", weekday: "short" });
+  const date = d.toLocaleDateString("he-IL", { timeZone: "Asia/Jerusalem", day: "numeric", month: "numeric" });
+  return `${wd} ${date}`;
+}
+
+function Empty({ text }: { text: string }) {
+  return <p className="rounded-2xl border border-dashed border-line px-4 py-6 text-center text-muted">{text}</p>;
+}
+
+function Box({ children }: { children: React.ReactNode }) {
+  return <ul className="rounded-2xl border border-line bg-card overflow-hidden divide-y divide-line">{children}</ul>;
+}
+
+function Row({ main, sub, warn = false }: { main: React.ReactNode; sub?: string | null; warn?: boolean }) {
+  return (
+    <li className="flex items-start gap-3 px-4 py-3">
+      <span className={`mt-1.5 size-2 rounded-full shrink-0 ${warn ? "bg-amber-500" : "bg-accent"}`} />
+      <div className="min-w-0 flex-1">
+        <p className="leading-snug">{main}</p>
+        {sub && <p className="text-xs text-muted mt-0.5">{sub}</p>}
+      </div>
+    </li>
+  );
+}
+
+function Card({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="rounded-2xl border border-line bg-card px-4 py-3">
+      <p className="font-semibold mb-1.5">{title}</p>
+      <ul className="list-disc pr-5 space-y-1 text-sm leading-relaxed">{children}</ul>
+    </div>
+  );
+}
+
+// A phone number becomes a link to call.
+function Contact({ value }: { value: string }) {
+  const digits = value.replace(/[^\d+]/g, "");
+  if (digits.length >= 9 && digits.length <= 14) {
+    return (
+      <a href={`tel:${digits}`} className="text-accent underline underline-offset-2" dir="ltr">
+        {value}
+      </a>
+    );
+  }
+  return <span>{value}</span>;
+}
+
+function TopicButton({ id, status, label, className }: { id: string; status: string; label: string; className: string }) {
+  return (
+    <form action={setTopicStatus}>
+      <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="status" value={status} />
+      <button className={className}>{label}</button>
+    </form>
+  );
+}
+
+function ChatCareButton({ jid, care, label }: { jid: string; care: boolean; label: string }) {
+  return (
+    <form action={setChatCare}>
+      <input type="hidden" name="jid" value={jid} />
+      <input type="hidden" name="care" value={String(care)} />
+      <button className={btn.quiet}>{label}</button>
+    </form>
+  );
+}
