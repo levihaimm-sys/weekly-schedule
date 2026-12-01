@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { revalidatePath } from "next/cache";
 import { startOfWeek, addDays, format } from "date-fns";
-import { getTodayInIsrael, isHoliday, addMinutesToTimeString } from "@/lib/utils/date";
+import { getTodayInIsrael, addMinutesToTimeString } from "@/lib/utils/date";
 import { CLIENT_CITIES } from "@/lib/utils/constants";
 import { parseLessonCsv } from "@/lib/utils/lesson-import-csv";
 import { nameMatch, parseFreeTextDate } from "@/lib/utils/staffing";
@@ -72,7 +72,8 @@ export async function replicateWeekSchedule(targetDate?: string) {
     return { error: "שגיאה בטעינת הלוח הקבוע: " + fetchError?.message };
   }
 
-  // Create lesson instances (skip holiday dates)
+  // Create lesson instances for every day, holidays included.
+  // Holiday cancellations are done by hand on request, never skipped automatically.
   const lessons = masterSchedule
     .map((entry) => {
       const lessonDate = addDays(weekStart, entry.day_of_week);
@@ -84,8 +85,7 @@ export async function replicateWeekSchedule(targetDate?: string) {
         start_time: entry.start_time,
         status: "scheduled",
       };
-    })
-    .filter((lesson) => !isHoliday(lesson.lesson_date));
+    });
 
   // Insert in batches
   let totalInserted = 0;
@@ -334,7 +334,6 @@ export async function updateRecurringSchedule(
         const lessonDateStr = format(addDays(weekStart, updatedItem.day_of_week), "yyyy-MM-dd");
         if (
           lessonDateStr >= today &&
-          !isHoliday(lessonDateStr) &&
           !keptWeeks.has(format(weekStart, "yyyy-MM-dd"))
         ) {
           newLessons.push({
@@ -645,7 +644,6 @@ export async function syncFutureWeeksWithRecurring() {
         };
       })
       .filter((lesson) => {
-        if (isHoliday(lesson.lesson_date)) return false;
         const key = `${lesson.recurring_item_id}|${lesson.lesson_date}`;
         if (existingKeys.has(key)) return false;
         existingKeys.add(key);
@@ -742,7 +740,6 @@ export async function ensureFutureWeeks(weeksAhead = 8, skipRevalidate = false) 
         if (lessonDate < today) continue;
         if (lastDate && lessonDate <= lastDate) continue;
         if (weeksWithLesson.has(`${entry.id}|${format(wkStart, "yyyy-MM-dd")}`)) continue;
-        if (isHoliday(lessonDate)) continue;
         lessons.push({
           recurring_item_id: entry.id,
           location_id: entry.location_id,
@@ -1294,7 +1291,7 @@ export async function createRecurringScheduleItem(data: {
   while (weekStart <= horizon) {
     const lessonDate = addDays(weekStart, data.day_of_week);
     const lessonDateStr = format(lessonDate, "yyyy-MM-dd");
-    if (lessonDate >= firstOccurrence && !isHoliday(lessonDateStr)) {
+    if (lessonDate >= firstOccurrence) {
       lessonRows.push({
         recurring_item_id: recurringRow.id,
         location_id: data.location_id,
@@ -1490,7 +1487,7 @@ export async function bulkImportRecurringSchedule(csvText: string) {
       while (weekStart <= horizon) {
         const lessonDate = addDays(weekStart, dow);
         const lessonDateStr = format(lessonDate, "yyyy-MM-dd");
-        if (lessonDate >= firstOccurrence && !isHoliday(lessonDateStr)) {
+        if (lessonDate >= firstOccurrence) {
           lessonRows.push({
             recurring_item_id: recurringRow.id,
             location_id: locationId!,
