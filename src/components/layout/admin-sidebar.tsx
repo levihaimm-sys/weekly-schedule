@@ -31,6 +31,7 @@ import {
   Megaphone,
   Heart,
   Backpack,
+  Star,
 } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { logout } from "@/lib/actions/auth";
@@ -82,6 +83,7 @@ const NAV_SECTIONS: NavSection[] = [
 ];
 
 const OPEN_KEY = "admin-sidebar-open";
+const FAV_KEY = "admin-sidebar-favorites";
 
 function isItemActive(href: string, pathname: string): boolean {
   switch (href) {
@@ -223,6 +225,24 @@ export function AdminSidebar({
     });
   };
 
+  // Starred pages stay visible even when their group is collapsed. Remembered per browser.
+  const [favorites, setFavorites] = useState<string[]>([]);
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(FAV_KEY);
+      if (saved) setFavorites(JSON.parse(saved));
+    } catch {}
+  }, []);
+  const toggleFavorite = (href: string) => {
+    setFavorites((f) => {
+      const next = f.includes(href) ? f.filter((h) => h !== href) : [...f, href];
+      try {
+        localStorage.setItem(FAV_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+
   return (
     <>
       {/* Mobile hamburger button */}
@@ -287,26 +307,46 @@ export function AdminSidebar({
                     <ChevronDown size={16} className={cn("transition-transform", open && "rotate-180")} />
                   </button>
                 )}
-                {open &&
-                  section.items.map((item) => {
+                {section.items
+                  .filter((item) => open || favorites.includes(item.href))
+                  .map((item) => {
                     const isActive = itemActive(item);
+                    const starred = favorites.includes(item.href);
                     return (
-                      <Link
-                        key={item.href}
-                        href={item.href}
-                        // A prefetch of /bot?space=... would switch the world without a click.
-                        prefetch={item.active === undefined ? undefined : false}
-                        onClick={() => setMobileOpen(false)}
-                        className={cn(
-                          "flex items-center gap-3 px-3 py-2 text-sm font-medium transition-colors",
-                          isActive
-                            ? "bg-secondary/30 text-[#1C1917] font-semibold"
-                            : "rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+                      <div key={item.href} className="group relative">
+                        <Link
+                          href={item.href}
+                          // A prefetch of /bot?space=... would switch the world without a click.
+                          prefetch={item.active === undefined ? undefined : false}
+                          onClick={() => setMobileOpen(false)}
+                          className={cn(
+                            "flex items-center gap-3 px-3 py-2 text-sm font-medium transition-colors",
+                            section.title && "pe-9",
+                            isActive
+                              ? "bg-secondary/30 text-[#1C1917] font-semibold"
+                              : "rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+                          )}
+                        >
+                          <item.icon size={18} />
+                          {item.label}
+                        </Link>
+                        {section.title && (
+                          <button
+                            type="button"
+                            onClick={() => toggleFavorite(item.href)}
+                            aria-label={starred ? "הסר ממועדפים" : "הוסף למועדפים"}
+                            title={starred ? "הסר ממועדפים" : "הוסף למועדפים"}
+                            className={cn(
+                              "absolute end-2 top-1/2 -translate-y-1/2 rounded p-1 transition-opacity hover:bg-muted",
+                              starred
+                                ? "text-amber-500"
+                                : "text-muted-foreground opacity-0 group-hover:opacity-100 focus:opacity-100 max-md:opacity-40"
+                            )}
+                          >
+                            <Star size={14} fill={starred ? "currentColor" : "none"} />
+                          </button>
                         )}
-                      >
-                        <item.icon size={18} />
-                        {item.label}
-                      </Link>
+                      </div>
                     );
                   })}
               </div>
