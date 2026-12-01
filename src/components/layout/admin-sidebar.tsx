@@ -298,7 +298,7 @@ export function AdminSidebar({
                     type="button"
                     onClick={() => toggle(section.title!)}
                     aria-expanded={open}
-                    className="flex w-full items-center gap-2 rounded-md border-s-4 border-primary bg-primary/15 px-3 py-1.5 text-start text-sm font-bold tracking-wide text-[#3F5C3F] hover:bg-primary/25"
+                    className="flex w-full items-center gap-2 rounded-md border-s-4 border-primary bg-primary/30 px-3 py-1.5 text-start text-sm font-bold tracking-wide text-[#3F5C3F] hover:bg-primary/40"
                   >
                     <span className="flex-1">{section.title}</span>
                     {!open && section.title === activeSection && (
