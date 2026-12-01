@@ -1167,9 +1167,15 @@ export async function bulkImportLessons(csvText: string) {
     )
   );
 
-  const newRows = rows.filter(
-    (r) => !existingKeys.has(`${r.instructor_id}|${r.location_id}|${r.lesson_date}|${r.start_time}`)
-  );
+  // Also drop repeats inside the file itself (same gan + instructor + date + time) — the
+  // unique_lesson_schedule constraint would otherwise reject the whole batch.
+  // Lessons without an instructor never collide (NULLs are distinct in the constraint).
+  const newRows = rows.filter((r) => {
+    const key = `${r.instructor_id}|${r.location_id}|${r.lesson_date}|${r.start_time}`;
+    if (existingKeys.has(key)) return false;
+    if (r.instructor_id) existingKeys.add(key);
+    return true;
+  });
   const skippedDuplicates = rows.length - newRows.length;
 
   const BATCH_SIZE = 100;
