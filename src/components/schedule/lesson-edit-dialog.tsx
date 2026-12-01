@@ -775,18 +775,8 @@ export function LessonEditDialog({
                   />
                 </div>
               </div>
-              {/* notes only exists as a column on recurring_schedule, not on a one-off lesson */}
-              {hasRecurringLink && (
-                <div>
-                  <label className="mb-1 block text-sm font-medium">הערות</label>
-                  <input
-                    type="text"
-                    value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                    className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm"
-                  />
-                </div>
-              )}
+              {/* One notes field only (this lesson's change_notes, below). The fixed note
+                  (recurring_schedule.notes) is edited from the fixed board. */}
 
               <InstructorSearchSelect
                 instructors={instructors}

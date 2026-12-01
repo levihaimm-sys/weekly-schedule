@@ -847,8 +847,8 @@ export function WeeklyGrid({ weekDates, allLessons, instructors, locations, citi
                           <RequestBadge lesson={lesson} />
                           {!selectMode && <ClientNotifiedToggle lesson={lesson} />}
                           {lesson.change_notes && (
-                            <p className="mt-1 text-xs text-orange-600">
-                              {lesson.change_notes}
+                            <p className="mt-1 whitespace-pre-line rounded bg-amber-100 px-1.5 py-0.5 text-xs font-bold text-amber-900">
+                              📝 {lesson.change_notes}
                             </p>
                           )}
                         </div>
@@ -1016,7 +1016,9 @@ function MobileLessonCard({
       <RequestBadge lesson={lesson} />
       {!selectMode && <ClientNotifiedToggle lesson={lesson} />}
       {lesson.change_notes && (
-        <p className="mt-1 text-xs text-orange-600">{lesson.change_notes}</p>
+        <p className="mt-1 whitespace-pre-line rounded bg-amber-100 px-2 py-1 text-sm font-bold text-amber-900">
+          📝 {lesson.change_notes}
+        </p>
       )}
     </div>
   );
