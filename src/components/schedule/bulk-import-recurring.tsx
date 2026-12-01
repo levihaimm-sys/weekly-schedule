@@ -87,7 +87,7 @@ export function BulkImportRecurringSchedule({
         <div className="bg-muted/50 rounded-lg p-3 text-xs font-mono overflow-x-auto whitespace-pre" dir="ltr">
           {EXAMPLE_CSV}
         </div>
-        <CsvTemplateDownload locations={locations} />
+        <CsvTemplateDownload />
       </div>
 
       {/* Reference lists */}

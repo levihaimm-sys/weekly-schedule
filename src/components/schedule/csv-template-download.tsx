@@ -1,65 +1,71 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Download } from "lucide-react";
-import { CITY_TO_CLIENT } from "@/lib/utils/constants";
+import { useEffect, useState } from "react";
+import { Download, Loader2 } from "lucide-react";
+import { buildClientTemplateCsv, downloadLessonCsvTemplate } from "@/lib/utils/lesson-import-csv";
 import {
-  buildClientTemplateCsv,
-  downloadLessonCsvTemplate,
-  type TemplateLocation,
-} from "@/lib/utils/lesson-import-csv";
+  getClientTemplateRows,
+  getTemplateClients,
+  type TemplateClientOption,
+} from "@/lib/actions/import-templates";
 
-// "הורד תבנית CSV" with an optional client picker: choosing a client (client + city, never city alone)
-// pre-fills the template with a row per gan of that client; empty = the generic example template.
-export function CsvTemplateDownload({ locations }: { locations: TemplateLocation[] }) {
+// "הורד תבנית CSV" with a client picker (client + city, never city alone): choosing one downloads a full
+// template from the fixed schedule — a row per fixed lesson with all its details; empty = the generic example.
+export function CsvTemplateDownload() {
+  const [clients, setClients] = useState<TemplateClientOption[]>([]);
   const [clientKey, setClientKey] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const clients = useMemo(() => {
-    const map = new Map<string, { client: string; city: string; locations: TemplateLocation[] }>();
-    for (const l of locations) {
-      const city = l.city ?? "";
-      const client = (l.city && CITY_TO_CLIENT[l.city]) || city || "ללא עיר";
-      const key = `${client}|${city}`;
-      if (!map.has(key)) map.set(key, { client, city, locations: [] });
-      map.get(key)!.locations.push(l);
-    }
-    return [...map.entries()]
-      .map(([key, v]) => ({ key, ...v }))
-      .sort((a, b) => a.client.localeCompare(b.client, "he") || a.city.localeCompare(b.city, "he"));
-  }, [locations]);
+  useEffect(() => {
+    getTemplateClients().then(setClients);
+  }, []);
 
-  function handleDownload() {
+  async function handleDownload() {
+    setError(null);
     const chosen = clients.find((c) => c.key === clientKey);
     if (!chosen) {
       downloadLessonCsvTemplate("שיעורים לדוגמא.csv");
       return;
     }
-    const sorted = [...chosen.locations].sort((a, b) => a.name.localeCompare(b.name, "he"));
-    const label = chosen.client === chosen.city || !chosen.city ? chosen.client : `${chosen.client} - ${chosen.city}`;
-    downloadLessonCsvTemplate(`תבנית שיעורים - ${label}.csv`, buildClientTemplateCsv(chosen.client, sorted));
+    setLoading(true);
+    try {
+      const rows = await getClientTemplateRows(chosen.client, chosen.city);
+      if ("error" in rows) {
+        setError(rows.error);
+        return;
+      }
+      downloadLessonCsvTemplate(`תבנית שיעורים - ${chosen.client} - ${chosen.city}.csv`, buildClientTemplateCsv(rows));
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <select
-        value={clientKey}
-        onChange={(e) => setClientKey(e.target.value)}
-        className="rounded-lg border border-border bg-white px-2 py-1.5 text-xs"
-      >
-        <option value="">תבנית כללית (דוגמא)</option>
-        {clients.map((c) => (
-          <option key={c.key} value={c.key}>
-            {c.client === c.city || !c.city ? c.client : `${c.client} - ${c.city}`} ({c.locations.length} גנים)
-          </option>
-        ))}
-      </select>
-      <button
-        onClick={handleDownload}
-        className="flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-muted"
-      >
-        <Download className="h-3.5 w-3.5" />
-        הורד תבנית CSV
-      </button>
+    <div className="space-y-1">
+      <div className="flex flex-wrap items-center gap-2">
+        <select
+          value={clientKey}
+          onChange={(e) => setClientKey(e.target.value)}
+          className="rounded-lg border border-border bg-white px-2 py-1.5 text-xs"
+        >
+          <option value="">תבנית כללית (דוגמא)</option>
+          {clients.map((c) => (
+            <option key={c.key} value={c.key}>
+              {c.city ? `${c.client} - ${c.city}` : c.client} ({c.count} שיעורים)
+            </option>
+          ))}
+        </select>
+        <button
+          onClick={handleDownload}
+          disabled={loading}
+          className="flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-muted disabled:opacity-50"
+        >
+          {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+          הורד תבנית CSV
+        </button>
+      </div>
+      {error && <p className="text-xs text-red-600">{error}</p>}
     </div>
   );
 }

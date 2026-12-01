@@ -166,30 +166,10 @@ export function buildLessonSampleCsv(): string {
   return [headerRow, sampleRow].join("\r\n");
 }
 
-export interface TemplateLocation {
-  name: string;
-  city: string | null;
-  street?: string | null;
-}
-
-// Template pre-filled for one client: a row per gan (לקוח, עיר, כתובת, מתחם), the rest left blank to fill in
-export function buildClientTemplateCsv(clientName: string, locations: TemplateLocation[]): string {
+// Full template for one client: rows already in LESSON_CSV_HEADERS order (built from the fixed schedule)
+export function buildClientTemplateCsv(rows: string[][]): string {
   const headerRow = LESSON_CSV_HEADERS.map(csvField).join(",");
-  const iClient = LESSON_CSV_HEADERS.indexOf("לקוח");
-  const iCity = LESSON_CSV_HEADERS.indexOf("עיר");
-  const iAddress = LESSON_CSV_HEADERS.indexOf("כתובת");
-  const iComplex = LESSON_CSV_HEADERS.indexOf("מתחם");
-  const iDuration = LESSON_CSV_HEADERS.indexOf("משך שיעור");
-  const rows = locations.map((l) => {
-    const row: string[] = LESSON_CSV_HEADERS.map(() => "");
-    row[iClient] = clientName;
-    row[iCity] = l.city ?? "";
-    row[iAddress] = l.street ? (l.city ? `${l.street}, ${l.city}` : l.street) : "";
-    row[iComplex] = l.name;
-    row[iDuration] = "40";
-    return row.map(csvField).join(",");
-  });
-  return [headerRow, ...rows].join("\r\n");
+  return [headerRow, ...rows.map((r) => r.map(csvField).join(","))].join("\r\n");
 }
 
 export function downloadLessonCsvTemplate(filename: string, content: string = buildLessonSampleCsv()) {
