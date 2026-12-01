@@ -3,6 +3,7 @@ import { ConfirmationsView } from "@/components/dashboard/confirmations-view";
 import { format, startOfMonth, endOfMonth } from "date-fns";
 import { resolveLessonClient } from "@/lib/utils/client-name";
 import { MonthNavigator } from "@/components/ui/month-navigator";
+import { resolveWorkMonth } from "@/lib/utils/work-month";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +27,8 @@ export default async function ConfirmationsPage({
 }) {
   const params = await searchParams;
   const now = new Date();
-  const selectedMonth = params.month ? new Date(params.month + "-01") : now;
+  const workMonth = await resolveWorkMonth(params.month);
+  const selectedMonth = workMonth ? new Date(workMonth + "-01") : now;
   const monthStart = format(startOfMonth(selectedMonth), "yyyy-MM-dd");
   const monthEnd = format(endOfMonth(selectedMonth), "yyyy-MM-dd");
   const currentMonthStr = format(now, "yyyy-MM");

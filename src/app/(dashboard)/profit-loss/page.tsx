@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { format, startOfMonth, endOfMonth } from "date-fns";
 import { ProfitLossView } from "@/components/profit-loss/profit-loss-view";
 import { MonthNavigator } from "@/components/ui/month-navigator";
+import { resolveWorkMonth } from "@/lib/utils/work-month";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +36,8 @@ export default async function ProfitLossPage({
 }) {
   const params = await searchParams;
   const now = new Date();
-  const selectedMonth = params.month ? new Date(params.month + "-01") : now;
+  const workMonth = await resolveWorkMonth(params.month);
+  const selectedMonth = workMonth ? new Date(workMonth + "-01") : now;
   const year = selectedMonth.getFullYear();
   const month = selectedMonth.getMonth() + 1;
   const monthStart = format(startOfMonth(selectedMonth), "yyyy-MM-dd");

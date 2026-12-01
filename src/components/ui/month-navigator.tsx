@@ -48,6 +48,8 @@ export function MonthNavigator({
   const go = (month: string) => {
     if (month === shownMonth) return;
     setShownMonth(month);
+    // Remember the working month so the next visit opens on it (90 days)
+    document.cookie = `work_month=${month}; path=/; max-age=${60 * 60 * 24 * 90}; samesite=lax`;
     startTransition(() => {
       router.push(`${basePath}?month=${month}`, { scroll: false });
     });
