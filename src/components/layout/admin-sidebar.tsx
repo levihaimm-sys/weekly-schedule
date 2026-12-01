@@ -209,12 +209,27 @@ export function AdminSidebar({
       if (saved) setOpenMap(JSON.parse(saved));
     } catch {}
   }, []);
-  // Moving to a page always opens its group.
+  // Starred pages stay visible even when their group is collapsed. Remembered per browser.
+  const [favorites, setFavorites] = useState<string[]>([]);
   useEffect(() => {
-    if (activeSection) setOpenMap((m) => (m[activeSection] ? m : { ...m, [activeSection]: true }));
-  }, [activeSection]);
+    try {
+      const saved = localStorage.getItem(FAV_KEY);
+      if (saved) setFavorites(JSON.parse(saved));
+    } catch {}
+  }, []);
 
-  const isOpen = (title: string) => openMap[title] ?? title === activeSection;
+  // A starred page is already visible, so opening it leaves its group as it was.
+  const activeIsFavorite = allSections.some((s) =>
+    s.items.some((i) => itemActive(i) && favorites.includes(i.href))
+  );
+  const autoOpenSection = activeIsFavorite ? null : activeSection;
+
+  // Moving to a (non-starred) page opens its group.
+  useEffect(() => {
+    if (autoOpenSection) setOpenMap((m) => (m[autoOpenSection] ? m : { ...m, [autoOpenSection]: true }));
+  }, [autoOpenSection]);
+
+  const isOpen = (title: string) => openMap[title] ?? title === autoOpenSection;
   const toggle = (title: string) => {
     setOpenMap((m) => {
       const next = { ...m, [title]: !isOpen(title) };
@@ -225,14 +240,6 @@ export function AdminSidebar({
     });
   };
 
-  // Starred pages stay visible even when their group is collapsed. Remembered per browser.
-  const [favorites, setFavorites] = useState<string[]>([]);
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(FAV_KEY);
-      if (saved) setFavorites(JSON.parse(saved));
-    } catch {}
-  }, []);
   const toggleFavorite = (href: string) => {
     setFavorites((f) => {
       const next = f.includes(href) ? f.filter((h) => h !== href) : [...f, href];
@@ -301,7 +308,7 @@ export function AdminSidebar({
                     className="flex w-full items-center gap-2 rounded-md border-s-4 border-primary bg-primary/30 px-3 py-1.5 text-start text-sm font-bold tracking-wide text-[#3F5C3F] hover:bg-primary/40"
                   >
                     <span className="flex-1">{section.title}</span>
-                    {!open && section.title === activeSection && (
+                    {!open && section.title === autoOpenSection && (
                       <span className="size-2 rounded-full bg-primary" aria-label="המסך הנוכחי בקבוצה הזו" />
                     )}
                     <ChevronDown size={16} className={cn("transition-transform", open && "rotate-180")} />
