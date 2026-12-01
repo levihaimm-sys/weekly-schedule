@@ -166,9 +166,35 @@ export function buildLessonSampleCsv(): string {
   return [headerRow, sampleRow].join("\r\n");
 }
 
-export function downloadLessonCsvTemplate(filename: string) {
+export interface TemplateLocation {
+  name: string;
+  city: string | null;
+  street?: string | null;
+}
+
+// Template pre-filled for one client: a row per gan (לקוח, עיר, כתובת, מתחם), the rest left blank to fill in
+export function buildClientTemplateCsv(clientName: string, locations: TemplateLocation[]): string {
+  const headerRow = LESSON_CSV_HEADERS.map(csvField).join(",");
+  const iClient = LESSON_CSV_HEADERS.indexOf("לקוח");
+  const iCity = LESSON_CSV_HEADERS.indexOf("עיר");
+  const iAddress = LESSON_CSV_HEADERS.indexOf("כתובת");
+  const iComplex = LESSON_CSV_HEADERS.indexOf("מתחם");
+  const iDuration = LESSON_CSV_HEADERS.indexOf("משך שיעור");
+  const rows = locations.map((l) => {
+    const row: string[] = LESSON_CSV_HEADERS.map(() => "");
+    row[iClient] = clientName;
+    row[iCity] = l.city ?? "";
+    row[iAddress] = l.street ? (l.city ? `${l.street}, ${l.city}` : l.street) : "";
+    row[iComplex] = l.name;
+    row[iDuration] = "40";
+    return row.map(csvField).join(",");
+  });
+  return [headerRow, ...rows].join("\r\n");
+}
+
+export function downloadLessonCsvTemplate(filename: string, content: string = buildLessonSampleCsv()) {
   const bom = "﻿";
-  const blob = new Blob([bom + buildLessonSampleCsv()], { type: "text/csv;charset=utf-8;" });
+  const blob = new Blob([bom + content], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;

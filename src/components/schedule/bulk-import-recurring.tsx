@@ -1,10 +1,11 @@
 "use client";
 
 import { useState, useRef } from "react";
-import { Upload, FileText, CheckCircle, AlertCircle, Download } from "lucide-react";
+import { Upload, FileText, CheckCircle, AlertCircle } from "lucide-react";
 import { bulkImportRecurringSchedule } from "@/lib/actions/schedule";
 import { CITY_TO_CLIENT } from "@/lib/utils/constants";
-import { buildLessonSampleCsv, downloadLessonCsvTemplate, parseCsvTable } from "@/lib/utils/lesson-import-csv";
+import { buildLessonSampleCsv, parseCsvTable } from "@/lib/utils/lesson-import-csv";
+import { CsvTemplateDownload } from "./csv-template-download";
 
 const EXAMPLE_CSV = buildLessonSampleCsv().replace("\r\n", "\n");
 
@@ -12,7 +13,7 @@ export function BulkImportRecurringSchedule({
   locations,
   instructors,
 }: {
-  locations: { id: string; name: string; city: string | null }[];
+  locations: { id: string; name: string; city: string | null; street?: string | null }[];
   instructors: { id: string; full_name: string }[];
 }) {
   const [preview, setPreview] = useState<string[][] | null>(null);
@@ -57,10 +58,6 @@ export function BulkImportRecurringSchedule({
     }
   }
 
-  function downloadTemplate() {
-    downloadLessonCsvTemplate("שיעורים לדוגמא.csv");
-  }
-
   return (
     <div className="space-y-6">
       {/* Format info */}
@@ -90,15 +87,7 @@ export function BulkImportRecurringSchedule({
         <div className="bg-muted/50 rounded-lg p-3 text-xs font-mono overflow-x-auto whitespace-pre" dir="ltr">
           {EXAMPLE_CSV}
         </div>
-        <div className="flex gap-2">
-          <button
-            onClick={downloadTemplate}
-            className="flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-muted"
-          >
-            <Download className="h-3.5 w-3.5" />
-            הורד תבנית CSV
-          </button>
-        </div>
+        <CsvTemplateDownload locations={locations} />
       </div>
 
       {/* Reference lists */}
