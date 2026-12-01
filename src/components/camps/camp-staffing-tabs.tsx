@@ -1,9 +1,11 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Users, ClipboardList, UserCheck, LayoutGrid } from "lucide-react";
 import { CampsManager } from "@/components/camps/camps-manager";
+import { CAMPS_TAB_COOKIE } from "@/components/camps/camp-tabs-config";
 import { CampMatchingTab } from "@/components/camps/camp-matching-tab";
 import { CampMatchingBoard } from "@/components/camps/camp-matching-board";
 import { CampAvailabilityTab } from "@/components/camps/camp-availability-tab";
@@ -48,6 +50,11 @@ export function CampStaffingTabs({
 }: Props) {
   const searchParams = useSearchParams();
   const currentSession = searchParams.get("session") || "";
+
+  // Remember the last tab, so returning to /camps opens it again.
+  useEffect(() => {
+    document.cookie = `${CAMPS_TAB_COOKIE}=${activeTab}; path=/; max-age=31536000; samesite=lax`;
+  }, [activeTab]);
 
   function tabHref(tab: string) {
     const params = new URLSearchParams();

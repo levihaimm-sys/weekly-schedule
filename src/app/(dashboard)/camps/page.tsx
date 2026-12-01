@@ -2,7 +2,9 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { CampsManager } from "@/components/camps/camps-manager";
 import type { CampRequestWithCandidates, CampSession } from "@/types/database";
 import { CampSessionTabs } from "@/components/camps/camp-session-tabs";
+import { cookies } from "next/headers";
 import { CampStaffingTabs } from "@/components/camps/camp-staffing-tabs";
+import { CAMPS_TAB_COOKIE, CAMP_TAB_KEYS } from "@/components/camps/camp-tabs-config";
 
 export default async function CampsPage({
   searchParams,
@@ -23,7 +25,10 @@ export default async function CampsPage({
   const selectedSessionId = params.session || activeSession?.id || allSessions[0]?.id;
   const currentSession = allSessions.find((s) => s.id === selectedSessionId);
   const isArchived = currentSession?.is_archived ?? false;
-  const tab = params.tab || "matching";
+  // No tab in the URL (e.g. coming back from the sidebar): open the last tab used.
+  const lastTab = (await cookies()).get(CAMPS_TAB_COOKIE)?.value;
+  const savedTab = (CAMP_TAB_KEYS as readonly string[]).includes(lastTab ?? "") ? lastTab : undefined;
+  const tab = params.tab || savedTab || "matching";
 
   const [
     { data: requests },
