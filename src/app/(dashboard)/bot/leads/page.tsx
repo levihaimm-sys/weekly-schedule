@@ -21,7 +21,7 @@ function waited(iso: string): string {
 export default async function LeadsPage() {
   const { supabase, space } = await requireSpace();
   if (space !== "business") redirect("/bot");
-  const { waiting, handled } = await getAdLeads(supabase);
+  const { waiting, handled, closedByThem } = await getAdLeads(supabase);
   const never = waiting.filter((l) => !l.answeredBefore);
   const owe = waiting.filter((l) => l.answeredBefore);
 
@@ -88,6 +88,9 @@ export default async function LeadsPage() {
             ))
         )}
         {handled > 0 && <p className="text-xs text-muted">עוד {handled} מועמדים קיבלו מאיתנו תשובה, והכדור אצלם.</p>}
+        {closedByThem > 0 && (
+          <p className="text-xs text-muted">עוד {closedByThem} ענו תשובה שסוגרת את העניין (למשל &quot;לא פנוי, תודה&quot;) ולא צריך לחזור אליהם.</p>
+        )}
       </PageBody>
     </AppShell>
   );

@@ -73,7 +73,7 @@ export function waPhone(jid: string, phoneJid: string | null): string | null {
 // Cached per request: the menu badge and the page both ask for it.
 export const getAdLeads = cache(loadAdLeads);
 
-async function loadAdLeads(supabase: Db): Promise<{ waiting: (Lead & { waPhone: string | null })[]; handled: number; jids: Set<string> }> {
+async function loadAdLeads(supabase: Db): Promise<{ waiting: (Lead & { waPhone: string | null })[]; handled: number; closedByThem: number; jids: Set<string> }> {
   const msgs = await allSince(supabase, CAMPAIGN_START);
   const byChat = new Map<string, Msg[]>();
   for (const m of msgs) {
@@ -109,17 +109,20 @@ async function loadAdLeads(supabase: Db): Promise<{ waiting: (Lead & { waPhone: 
     .eq("is_group", false)
     .gte("last_message_at", CAMPAIGN_START);
   for (const c of candidates ?? []) if (byChat.has(c.jid as string)) sure.add(c.jid as string);
-  if (sure.size === 0) return { waiting: [], handled: 0, jids: sure };
+  if (sure.size === 0) return { waiting: [], handled: 0, closedByThem: 0, jids: sure };
 
   const { data: chats } = await supabase
     .from("chats")
-    .select("jid, name, phone_jid")
+    .select("jid, name, phone_jid, thread_closed_at")
     .eq("account_id", "business")
     .in("jid", [...sure]);
-  const chatOf = new Map((chats ?? []).map((c) => [c.jid as string, c as { jid: string; name: string | null; phone_jid: string | null }]));
+  const chatOf = new Map(
+    (chats ?? []).map((c) => [c.jid as string, c as { jid: string; name: string | null; phone_jid: string | null; thread_closed_at: string | null }]),
+  );
 
   const waiting: (Lead & { waPhone: string | null })[] = [];
   let handled = 0;
+  let closedByThem = 0;
   for (const jid of sure) {
     const list = byChat.get(jid)!.filter((m) => !NOT_A_REPLY.has(m.kind));
     if (list.length === 0) continue;
@@ -133,6 +136,13 @@ async function loadAdLeads(supabase: Db): Promise<{ waiting: (Lead & { waPhone: 
       continue;
     }
     const chat = chatOf.get(jid);
+    // The bot read their last message in context and judged that it closes the
+    // thread ("לא פנוי תודה", "לצערי לא מתאים לי"): nothing waits for us.
+    // Answering our question ("אני מחיפה") is not closing: we owe the next step.
+    if (chat?.thread_closed_at && new Date(chat.thread_closed_at) >= new Date(pending.at(-1)!.sent_at)) {
+      closedByThem += 1;
+      continue;
+    }
     const firstIn = list.find((m) => !m.from_me)!;
     waiting.push({
       jid,
@@ -146,5 +156,5 @@ async function loadAdLeads(supabase: Db): Promise<{ waiting: (Lead & { waPhone: 
     });
   }
   waiting.sort((a, b) => a.waitingSince.localeCompare(b.waitingSince));
-  return { waiting, handled, jids: sure };
+  return { waiting, handled, closedByThem, jids: sure };
 }
