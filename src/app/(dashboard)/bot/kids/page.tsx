@@ -43,8 +43,9 @@ export default async function KidsPage({ searchParams }: { searchParams: Promise
   const otherChats = chats.filter((c) => !c.kid && c.name);
   const kids = [...new Set(kidsChats.map((c) => c.kid!).filter((k) => k !== "כולם"))];
   const all = (itemRows ?? []) as unknown as KidsItem[];
-  // "כולם" items (the whole school) show under every child.
-  const items = kidFilter ? all.filter((i) => i.kid === kidFilter || i.kid === "כולם") : all;
+  // "כולם" items (the whole school) show under every child, and an item of
+  // two siblings ("טליה, אלה") under each of them.
+  const items = kidFilter ? all.filter((i) => i.kid === "כולם" || (i.kid ?? "").split(/,\s*/).includes(kidFilter)) : all;
 
   const dated = items.filter((i) => i.day);
   const days = [...new Set(dated.map((i) => i.day!))].sort();
