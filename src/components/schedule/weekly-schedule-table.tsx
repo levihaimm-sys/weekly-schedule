@@ -177,8 +177,13 @@ export function WeeklyScheduleTable({ lessons, instructors, locations }: Props) 
   // lessons; scoping this list to the current week broke the chip's label lookup and showed
   // the raw instructor id instead of their name (with a confusing empty result underneath).
   const instructorFilterOptions = useMemo(() => {
-    return instructors.slice().sort((a, b) => sortHe(a.full_name, b.full_name));
-  }, [instructors]);
+    // Only instructors who have a lesson this week. A still-selected instructor (the filter is
+    // remembered across weeks) stays listed so it can be cleared.
+    const activeIds = new Set(lessons.map((r) => r.instructor?.id).filter(Boolean) as string[]);
+    return instructors
+      .filter((i) => activeIds.has(i.id) || instructorFilter.includes(i.id))
+      .sort((a, b) => sortHe(a.full_name, b.full_name));
+  }, [instructors, lessons, instructorFilter]);
 
   const filtered = useMemo(() => {
     const result = lessons.filter((r) => {
