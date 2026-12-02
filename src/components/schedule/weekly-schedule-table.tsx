@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, ArrowUpDown, X, MousePointerClick, CheckSquare, Square, Loader2 } from "lucide-react";
 import { format } from "date-fns";
@@ -521,10 +521,29 @@ export function WeeklyScheduleTable({ lessons, instructors, locations }: Props) 
                 </td>
               </tr>
             ) : (
-              filtered.map((r) => {
+              filtered.map((r, idx) => {
                 const isSelected = selectedIds.has(r.id);
+                // When sorted by day, open each day with a header row. Built from the filtered rows,
+                // so every filter (instructor, client…) shows only the days that actually have lessons.
+                const groupByDay = sortKey === "day";
+                const startsNewDay = groupByDay && (idx === 0 || filtered[idx - 1].lesson_date !== r.lesson_date);
+                const dayCount = startsNewDay
+                  ? filtered.filter((x) => x.lesson_date === r.lesson_date).length
+                  : 0;
                 return (
-                  <tr key={r.id} className={isSelected ? "bg-blue-50/60" : undefined}>
+                  <Fragment key={r.id}>
+                  {startsNewDay && (
+                    <tr className="border-t-2 border-[#D6C7B0] bg-[#F5EFE6]">
+                      <td colSpan={totalCols} className="px-3 py-2 text-right text-sm font-bold text-[#1C1917]">
+                        {dayLabel(getDayIndex(dateOf(r)))}
+                        <span className="mx-2 font-normal text-muted-foreground">{format(dateOf(r), "dd/MM")}</span>
+                        <span className="text-xs font-normal text-muted-foreground">
+                          · {dayCount} {dayCount === 1 ? "שיעור" : "שיעורים"}
+                        </span>
+                      </td>
+                    </tr>
+                  )}
+                  <tr className={isSelected ? "bg-blue-50/60" : undefined}>
                     {selectMode && (
                       <td className="px-3 py-2.5 align-top">
                         <button onClick={() => toggleRow(r.id)}>
@@ -569,6 +588,7 @@ export function WeeklyScheduleTable({ lessons, instructors, locations }: Props) 
                       {format(dateOf(r), "dd/MM")}
                     </td>
                   </tr>
+                  </Fragment>
                 );
               })
             )}
