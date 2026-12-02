@@ -197,6 +197,8 @@ export type CareTrack = {
   updates: CareUpdate[];
   sort: number;
   updated_at: string;
+  state?: "active" | "on_hold" | "closed";
+  state_reason?: string | null;
 };
 export type CareField = { label: string; value: string };
 export type CareSource = { at: string; who: string; chat?: string; text: string };

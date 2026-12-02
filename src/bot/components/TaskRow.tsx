@@ -6,6 +6,8 @@ import { CopyPhone } from "@/bot/components/CopyPhone";
 import { MakeTaskButton, WS_COLS, WsError, type Assignee, type WsLink } from "@/bot/components/WeeklyTask";
 import { FromPersonalTag, WorkMoveButton } from "@/bot/components/WorkMove";
 import { CareMoveButton } from "@/bot/components/CareMove";
+import { DoneDismiss } from "@/bot/components/DoneDismiss";
+import { checkboxClass, TASKS_BULK_FORM } from "@/bot/lib/bulk";
 
 export type Task = WsLink & {
   id: string;
@@ -137,7 +139,7 @@ function TeachBot({ t, good, bad, placeholder }: { t: Task; good: string; bad: s
 // One item in "maybe you missed": who, what they need, and quick actions.
 // promise: the owner promised this himself ("אשלח לך מחר").
 // avatars: "account|jid" -> profile picture (see avatarKey).
-export function MissedTaskCard({ t, promise = false, assignees = [], fromPersonal = false, avatars }: { t: Task; promise?: boolean; assignees?: Assignee[]; fromPersonal?: boolean; avatars?: Map<string, string> }) {
+export function MissedTaskCard({ t, promise = false, assignees = [], fromPersonal = false, avatars, bulk = false }: { t: Task; promise?: boolean; assignees?: Assignee[]; fromPersonal?: boolean; avatars?: Map<string, string>; bulk?: boolean }) {
   const isGroup = t.chats?.is_group ?? false;
   const chatName = t.chats?.name ?? (isGroup ? "קבוצה" : "צ'אט פרטי");
   const sender = t.sender_name ?? "לא ידוע";
@@ -145,8 +147,9 @@ export function MissedTaskCard({ t, promise = false, assignees = [], fromPersona
   // A promise shows the chat it was made in; otherwise whoever wrote.
   const face = avatars?.get(avatarKey(t.account_id, promise || !isGroup ? t.chat_jid : t.sender_jid));
   return (
-    <li className="rounded-2xl border border-line bg-card p-4 space-y-3">
+    <li className="rounded-2xl border border-line bg-card p-4 space-y-3 has-[input[type=checkbox]:checked]:border-emerald-500 has-[input[type=checkbox]:checked]:bg-emerald-50/60 dark:has-[input[type=checkbox]:checked]:bg-emerald-950/20">
       <div className="flex gap-3">
+        {bulk && <input type="checkbox" name="id" value={t.id} form={TASKS_BULK_FORM} data-day="important" aria-label="לבחור" className="mt-3 size-5 shrink-0 cursor-pointer accent-emerald-600" />}
         <Avatar name={who} src={face} />
         <div className="min-w-0 flex-1 space-y-1">
           <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm">
@@ -186,12 +189,16 @@ export function MissedTaskCard({ t, promise = false, assignees = [], fromPersona
 
 // One line in "remember": what, from where, a check-off, postpone, and
 // "teach the bot" (👍 important to remember / 👎 not needed).
-export function RememberRow({ t, fromPersonal = false }: { t: Task; fromPersonal?: boolean }) {
+export function RememberRow({ t, fromPersonal = false, bulk = false, group = "remember" }: { t: Task; fromPersonal?: boolean; bulk?: boolean; group?: string }) {
   const where = t.chats?.is_group ? t.chats?.name : t.sender_name;
   return (
-    <li className="px-4 py-3 space-y-1.5">
+    <li className="px-4 py-3 space-y-1.5 has-[input[type=checkbox]:checked]:bg-emerald-50/60 dark:has-[input[type=checkbox]:checked]:bg-emerald-950/20">
       <div className="flex items-start gap-3">
-        <span className="mt-1.5 size-2 rounded-full bg-accent shrink-0" />
+        {bulk ? (
+          <input type="checkbox" name="id" value={t.id} form={TASKS_BULK_FORM} data-day={group} aria-label="לבחור" className={checkboxClass} />
+        ) : (
+          <span className="mt-1.5 size-2 rounded-full bg-accent shrink-0" />
+        )}
         <div className="min-w-0 flex-1">
           <p className="leading-snug">{t.summary}</p>
           <p className="text-xs text-muted">
@@ -205,9 +212,9 @@ export function RememberRow({ t, fromPersonal = false }: { t: Task; fromPersonal
             )}
           </p>
         </div>
-        <TaskStatusButton id={t.id} account={t.account_id} status="done" label="✓" kind="quiet" />
+        <DoneDismiss action={setTaskStatus} fields={{ id: t.id, account: t.account_id }} doneTitle="טיפלתי" />
       </div>
-      <div className="flex flex-wrap gap-1 ps-5">
+      <div className={`flex flex-wrap gap-1 ${bulk ? "ps-8" : "ps-5"}`}>
         <SnoozeButton table="tasks" id={t.id} />
         <TeachBot t={t} good="חשוב לזכור" bad="לא צריך לזכור" placeholder="מה חשוב לך לזכור ומה לא? למשל: מהקבוצה של הכיתה רק תשלומים וטפסים" />
         {t.account_id === "personal" && !t.care && <WorkMoveButton table="tasks" id={t.id} work={t.work} />}

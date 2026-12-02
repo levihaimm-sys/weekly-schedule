@@ -11,17 +11,7 @@ export async function setKidsItemStatus(formData: FormData) {
   const id = String(formData.get("id") ?? "");
   const status = String(formData.get("status") ?? "");
   if (!id || !["open", "done", "dismissed"].includes(status)) return;
-  await assertAccount("personal");
-  const supabase = await createClient();
-  const { error } = await supabase
-    .from("kids_items")
-    .update({ status, close_reason: status === "open" ? null : "user", updated_at: new Date().toISOString() })
-    .eq("id", id)
-    .eq("account_id", "personal");
-  if (error) throw new Error("השמירה נכשלה");
-  await logActivity(supabase, "personal", "kids_item", id, { status });
-  revalidatePath("/bot");
-  revalidatePath("/bot/kids");
+  await closeKidsItems([id], status, "kids_item");
 }
 
 // Several items at once (the checkboxes on the kids page).
@@ -29,15 +19,32 @@ export async function setKidsItemsStatus(formData: FormData) {
   const ids = formData.getAll("id").map(String).filter(Boolean).slice(0, 200);
   const status = String(formData.get("status") ?? "");
   if (!ids.length || !["done", "dismissed"].includes(status)) return;
+  await closeKidsItems(ids, status, "kids_items");
+}
+
+// One thing is closed everywhere: the end-of-day reminders that came from the
+// same WhatsApp message close with the calendar item.
+async function closeKidsItems(ids: string[], status: string, action: string) {
   await assertAccount("personal");
   const supabase = await createClient();
-  const { error } = await supabase
+  const now = new Date().toISOString();
+  const { data: rows, error } = await supabase
     .from("kids_items")
-    .update({ status, close_reason: "user", updated_at: new Date().toISOString() })
+    .update({ status, close_reason: status === "open" ? null : "user", updated_at: now })
     .in("id", ids)
-    .eq("account_id", "personal");
+    .eq("account_id", "personal")
+    .select("source_message_id");
   if (error) throw new Error("השמירה נכשלה");
-  await logActivity(supabase, "personal", "kids_items", ids[0], { status, count: ids.length });
+  const sources = [...new Set((rows ?? []).map((r) => r.source_message_id).filter(Boolean))] as string[];
+  if (status !== "open" && sources.length) {
+    await supabase
+      .from("tasks")
+      .update({ status, close_reason: "נסגר בדף הילדים", closed_at: now, updated_at: now })
+      .eq("account_id", "personal")
+      .eq("status", "open")
+      .in("source_message_id", sources);
+  }
+  await logActivity(supabase, "personal", action, ids[0], { status, count: ids.length });
   revalidatePath("/bot");
   revalidatePath("/bot/kids");
 }

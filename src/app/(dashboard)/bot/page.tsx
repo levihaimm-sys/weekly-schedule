@@ -10,6 +10,9 @@ import { getSpace } from "@/bot/lib/space";
 import { KidsSoon, loadKidsSoon } from "@/bot/components/KidsSoon";
 import { loadAvatars } from "@/bot/lib/avatars";
 import { stillOpen } from "@/bot/lib/open-requests";
+import { BulkBar, SelectDay } from "@/bot/components/KidsBulk";
+import { TASKS_BULK_FORM } from "@/bot/lib/bulk";
+import { setTasksStatus } from "@/bot/actions/tasks";
 
 // The end-of-day check. Not another way to read WhatsApp: three levels.
 // 1. Important: what got no response yet (and what the user raised to it).
@@ -70,7 +73,7 @@ function rememberOf(open: Task[]) {
     .sort((a, b) => (rememberDay(a) ?? "9999").localeCompare(rememberDay(b) ?? "9999"));
 }
 
-function RememberList({ remember }: { remember: Task[] }) {
+function RememberList({ remember, bulk = false }: { remember: Task[]; bulk?: boolean }) {
   const today = israelDay(new Date());
   const tomorrow = israelDayFromToday(1);
   const groups = [
@@ -84,10 +87,17 @@ function RememberList({ remember }: { remember: Task[] }) {
     <div className="rounded-2xl border border-line bg-card overflow-hidden divide-y divide-line">
       {groups.map((g) => (
         <div key={g.label}>
-          <h3 className="px-4 pt-3 text-xs font-semibold tracking-wide text-accent">{g.label}</h3>
+          <h3 className="flex items-center px-4 pt-3 text-xs font-semibold tracking-wide text-accent">
+            {g.label}
+            {bulk && g.list.length > 1 && (
+              <span className="ms-auto">
+                <SelectDay day={`remember-${g.label}`} form={TASKS_BULK_FORM} label="לבחור הכול" />
+              </span>
+            )}
+          </h3>
           <ul className="divide-y divide-line">
             {g.list.map((t) => (
-              <RememberRow key={t.id} t={t} />
+              <RememberRow key={t.id} t={t} bulk={bulk} group={`remember-${g.label}`} />
             ))}
           </ul>
         </div>
@@ -140,10 +150,12 @@ async function PersonalDay() {
     <>
       <DayHeader missed={missed.length} />
 
+      <BulkBar action={setTasksStatus} form={TASKS_BULK_FORM} doneLabel="טיפלתי" />
+
       <Section
         title="חשוב"
         tone="important"
-        hint="בקשות ושאלות אליך שלא הגבת עליהן, דברים שהבטחת ועוד לא נראה שעשית, ומה שהעלית לכאן מהסיכום. כשאתה עונה או שולח בוואטסאפ, הם יורדים מכאן לבד."
+        hint="בקשות ושאלות אליך שלא הגבת עליהן, דברים שהבטחת ועוד לא נראה שעשית, ומה שהעלית לכאן מהסיכום. כשאתה עונה או שולח בוואטסאפ, הם יורדים מכאן לבד. אפשר לסמן כמה ולסגור יחד."
         count={missed.length}
       >
         {missed.length === 0 ? (
@@ -151,7 +163,7 @@ async function PersonalDay() {
         ) : (
           <ul className="space-y-3">
             {missed.map((t) => (
-              <MissedTaskCard key={t.id} t={t} promise={isPromise(t)} assignees={assignees} avatars={avatars} />
+              <MissedTaskCard key={t.id} t={t} promise={isPromise(t)} assignees={assignees} avatars={avatars} bulk />
             ))}
           </ul>
         )}
@@ -166,7 +178,7 @@ async function PersonalDay() {
         hint="הודעות מעשיות מהקבוצות ותאריכים: מה להביא, לשלם, לחתום, מתי. ב&quot;ללמד את הבוט&quot; אפשר לסמן מה חשוב לך לזכור ומה לא, והבוט ילמד מזה."
         count={remember.length}
       >
-        <RememberList remember={remember} />
+        <RememberList remember={remember} bulk />
         <SnoozedList items={snoozedItems} />
       </Section>
 

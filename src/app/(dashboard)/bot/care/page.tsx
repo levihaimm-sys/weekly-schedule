@@ -15,7 +15,17 @@ import { setTopicStatus } from "@/bot/actions/topics";
 // forum, Netanel, the family group with Netanel) and mom-related messages
 // anywhere else, including what the bot read in images and PDFs.
 
+// The manager's view the bot rewrites on every update.
+type Dashboard = {
+  headline: string;
+  attention: { title: string; detail: string | null; owner: string | null; when: string | null; urgent: boolean }[];
+  week: { date: string | null; time: string | null; what: string; where: string | null; who_goes: string | null; prep: string | null; issue: string | null }[];
+  decisions: { question: string; when: string | null; who: string | null }[];
+  set_aside: { title: string; why: string }[];
+};
+
 type CareData = {
+  dashboard?: Dashboard;
   overview?: string;
   diagnosis?: string | null;
   treatment?: string | null;
@@ -40,7 +50,7 @@ type Topic = {
   care: boolean | null;
 };
 
-const CARE_TRACK_COLS = "id, title, goal, stage, status_line, next_step, next_owner, depends_on, updates, sort, updated_at";
+const CARE_TRACK_COLS = "id, title, goal, stage, status_line, next_step, next_owner, depends_on, updates, sort, updated_at, state, state_reason";
 const CARE_CARD_COLS = "id, track_id, kind, name, subtitle, status, fields, notes, sources, sort, updated_at";
 const CARE_TASK_COLS = "id, track_id, title, details, topic, owner, due, priority, status, waiting_on, updates, source, deleted_at, created_at, updated_at";
 
@@ -93,9 +103,12 @@ export default async function CarePage() {
 
   const today = israelDay(new Date());
   const appointments = (data.appointments ?? []).filter((a) => !a.date || a.date >= today);
-  const tracks = (trackRows ?? []) as CareTrack[];
+  const allTracks = (trackRows ?? []) as CareTrack[];
+  const tracks = allTracks.filter((t) => (t.state ?? "active") === "active");
+  const asideTracks = allTracks.filter((t) => (t.state ?? "active") !== "active");
+  const dash = data.dashboard;
   const cards = (cardRows ?? []) as CareCard[];
-  const trackName = new Map(tracks.map((t) => [t.id, t.title]));
+  const trackName = new Map(allTracks.map((t) => [t.id, t.title]));
   const tomorrow = israelDay(new Date(now.getTime() + 86_400_000));
   const in10 = israelDay(new Date(now.getTime() + 10 * 86_400_000));
   const urgentSteps = careTasks
@@ -122,7 +135,10 @@ export default async function CarePage() {
           </p>
         )}
 
-        {/* Layer 1: where things stand. */}
+        {dash && <DashboardView dash={dash} today={today} lastChange={history[0]?.change ?? null} />}
+
+        {/* Before the bot wrote a dashboard: the old summary. */}
+        {!dash && (
         <section className="rounded-2xl border border-line bg-card p-5 space-y-4">
           <h2 className="text-xl font-bold">תמונת מצב</h2>
           {data.next_up && (
@@ -179,11 +195,35 @@ export default async function CarePage() {
             </details>
           )}
         </section>
+        )}
 
-        {/* Layers 2-4: the tracks, their steps and cards, and the sources. */}
-        <Section title="מסלולים" hint="כל מטרה גדולה היא מסלול: איפה הוא עומד, מה הצעד הבא ובמה הוא תלוי. לחיצה פותחת את הצעדים, הכרטיסים (רופאים, אנשי קשר, תורים) וההודעות שמהן זה הגיע. אפשר לערוך הכול.">
-          <CareTracks tracks={tracks} cards={cards} tasks={careTasks} deletedTasks={deletedTasks} today={today} freshSince={freshSince} />
-        </Section>
+        {/* The detail layers: the tracks on the table, their steps and cards, and the sources. */}
+        <details className="rounded-2xl border border-line bg-card p-4" open={!dash}>
+          <summary className="cursor-pointer font-bold">
+            מה שעל הפרק בפירוט: {tracks.map((t) => t.title).join(" · ") || "מסלולים"}
+          </summary>
+          <p className="mt-2 text-sm text-muted">כל מסלול: איפה הוא עומד, הצעד הבא, הצעדים, הכרטיסים (רופאים, תורים, אנשי קשר) וההודעות שמהן זה הגיע. אפשר לערוך הכול.</p>
+          <div className="mt-4">
+            <CareTracks tracks={tracks} cards={cards.filter((c) => !c.track_id || tracks.some((t) => t.id === c.track_id))} tasks={careTasks.filter((t) => !t.track_id || tracks.some((x) => x.id === t.track_id))} deletedTasks={deletedTasks} today={today} freshSince={freshSince} />
+          </div>
+        </details>
+
+        {asideTracks.length > 0 && (
+          <details className="rounded-2xl border border-dashed border-line p-4">
+            <summary className="cursor-pointer font-bold text-muted">בהמתנה או שירדו מהפרק ({asideTracks.length})</summary>
+            <ul className="mt-3 space-y-1 text-sm">
+              {asideTracks.map((t) => (
+                <li key={t.id}>
+                  <b>{t.title}</b>
+                  <span className="text-muted"> · {t.state === "closed" ? "ירד מהפרק" : "בהמתנה"}{t.state_reason && `: ${t.state_reason}`}</span>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-4">
+              <CareTracks tracks={asideTracks} cards={cards.filter((c) => c.track_id && asideTracks.some((t) => t.id === c.track_id))} tasks={careTasks.filter((t) => t.track_id && asideTracks.some((x) => x.id === t.track_id))} deletedTasks={[]} today={today} freshSince={freshSince} />
+            </div>
+          </details>
+        )}
 
         <details className="rounded-2xl border border-line bg-card p-4">
           <summary className="cursor-pointer font-bold">רקע: המחלה, תרופות, מסמכים, שאלות פתוחות וציר זמן</summary>
@@ -391,6 +431,109 @@ function dayLabel(day: string): string {
   const wd = d.toLocaleDateString("he-IL", { timeZone: "Asia/Jerusalem", weekday: "short" });
   const date = d.toLocaleDateString("he-IL", { timeZone: "Asia/Jerusalem", day: "numeric", month: "numeric" });
   return `${wd} ${date}`;
+}
+
+// The top of the page: where things stand in a sentence, what needs someone
+// now, the coming days with their logistics and problems, the open decisions,
+// and what was put aside.
+function DashboardView({ dash, today, lastChange }: { dash: Dashboard; today: string; lastChange: string | null }) {
+  const week = (dash.week ?? []).filter((w) => !w.date || w.date >= today);
+  const attention = dash.attention ?? [];
+  const decisions = dash.decisions ?? [];
+  const aside = dash.set_aside ?? [];
+  return (
+    <div className="space-y-5">
+      <section className="rounded-2xl bg-accent-soft px-5 py-4">
+        <p className="text-lg font-semibold leading-relaxed text-balance">{dash.headline}</p>
+        {lastChange && <p className="mt-1.5 text-sm text-muted">מה חדש: {lastChange}</p>}
+      </section>
+
+      <div className="grid gap-5 md:grid-cols-5">
+        <section className="md:col-span-3 rounded-2xl border border-line bg-card p-5 space-y-3">
+          <h2 className="text-lg font-bold">הימים הקרובים</h2>
+          {week.length === 0 ? (
+            <p className="text-sm text-muted">אין תורים ידועים בימים הקרובים.</p>
+          ) : (
+            <ol className="space-y-3">
+              {week.map((w, i) => (
+                <li key={i} className="flex gap-3">
+                  <div className="w-16 shrink-0 text-center">
+                    <p className={`font-bold leading-tight ${w.date === today ? "text-accent" : ""}`}>{w.date ? dayLabel(w.date) : "—"}</p>
+                    {w.time && <p className="text-sm tabular-nums text-muted">{w.time}</p>}
+                  </div>
+                  <div className="min-w-0 flex-1 border-s-2 border-line ps-3 space-y-1">
+                    <p className="font-semibold leading-snug">{w.what}</p>
+                    {(w.where || w.who_goes) && (
+                      <p className="text-sm text-muted leading-snug">
+                        {[w.where, w.who_goes && `הולך/ת: ${w.who_goes}`].filter(Boolean).join(" · ")}
+                      </p>
+                    )}
+                    {w.prep && <p className="text-sm leading-snug">להכין: {w.prep}</p>}
+                    {w.issue && (
+                      <p className="rounded-lg bg-amber-100 px-2 py-1 text-sm font-medium leading-snug text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">⚠ {w.issue}</p>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
+
+        <section className="md:col-span-2 rounded-2xl border border-line bg-card p-5 space-y-3">
+          <h2 className="text-lg font-bold">מה צריך לקרות</h2>
+          {attention.length === 0 ? (
+            <p className="text-sm text-muted">אין כרגע משהו שמחכה לפעולה.</p>
+          ) : (
+            <ul className="space-y-3">
+              {attention.map((a, i) => (
+                <li key={i} className={`rounded-xl border px-3 py-2.5 ${a.urgent ? "border-rose-300 bg-rose-50 dark:border-rose-900 dark:bg-rose-950/30" : "border-line"}`}>
+                  <p className="font-semibold leading-snug">{a.title}</p>
+                  {a.detail && <p className="mt-0.5 text-sm leading-snug">{a.detail}</p>}
+                  {(a.owner || a.when) && (
+                    <p className="mt-1.5 flex flex-wrap gap-1.5 text-xs">
+                      {a.owner && <span className="rounded-full bg-sub px-2 py-0.5 font-medium">{a.owner}</span>}
+                      {a.when && <span className={`rounded-full px-2 py-0.5 font-medium ${a.urgent ? "bg-rose-600 text-white" : "bg-sub"}`}>{a.when}</span>}
+                    </p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+
+      {(decisions.length > 0 || aside.length > 0) && (
+        <div className="grid gap-5 md:grid-cols-2">
+          {decisions.length > 0 && (
+            <section className="rounded-2xl border border-line bg-card p-5 space-y-2">
+              <h2 className="text-lg font-bold">החלטות שמחכות</h2>
+              <ul className="space-y-2">
+                {decisions.map((d, i) => (
+                  <li key={i} className="leading-snug">
+                    {d.question}
+                    {(d.who || d.when) && <span className="block text-sm text-muted">{[d.who, d.when].filter(Boolean).join(" · ")}</span>}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {aside.length > 0 && (
+            <section className="rounded-2xl border border-dashed border-line p-5 space-y-2">
+              <h2 className="text-lg font-bold text-muted">לא על הפרק כרגע</h2>
+              <ul className="space-y-2 text-sm">
+                {aside.map((s, i) => (
+                  <li key={i} className="leading-snug">
+                    <b>{s.title}</b>
+                    <span className="text-muted"> · {s.why}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function Box({ children }: { children: React.ReactNode }) {

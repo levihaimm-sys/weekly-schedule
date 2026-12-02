@@ -7,7 +7,9 @@ import { formatWhen, israelDay, israelDayFromToday } from "@/bot/lib/format";
 import { byTime, KIDS_COLS, KIND_LABELS, kidColor, kidsDayLabel, type KidsItem } from "@/bot/lib/kids";
 import { getSpace } from "@/bot/lib/space";
 import { setChatKid, setKidsItemStatus, setKidsItemsStatus } from "@/bot/actions/kids";
-import { BULK_FORM, KidsBulkBar, SelectDay } from "@/bot/components/KidsBulk";
+import { KidsBulkBar, SelectDay } from "@/bot/components/KidsBulk";
+import { BULK_FORM, checkboxClass } from "@/bot/lib/bulk";
+import { DoneDismiss } from "@/bot/components/DoneDismiss";
 
 // The kids: one calendar from all the school and after-school chats, so a
 // teacher's weekly overview never gets lost in the group. Each practical
@@ -198,7 +200,7 @@ function ItemList({ items, group, originalOf }: { items: KidsItem[]; group: stri
         const orig = originalOf(i);
         return (
         <li key={i.id} className={`flex items-start gap-3 px-4 py-3 has-[input:checked]:bg-accent-soft ${i.needs_parent ? "bg-red-50/50 dark:bg-red-950/20" : ""}`}>
-          <input type="checkbox" name="id" value={i.id} form={BULK_FORM} data-day={group} aria-label="לבחור" className="mt-1 size-4 shrink-0 cursor-pointer" />
+          <input type="checkbox" name="id" value={i.id} form={BULK_FORM} data-day={group} aria-label="לבחור" className={checkboxClass} />
           <details className="group min-w-0 flex-1">
             <summary className="flex cursor-pointer list-none items-start gap-3 [&::-webkit-details-marker]:hidden">
               <span className={`mt-0.5 shrink-0 rounded-full px-2 text-xs leading-5 font-medium ${kidColor(i.kid)}`}>{i.kid ?? "?"}</span>
@@ -231,25 +233,10 @@ function ItemList({ items, group, originalOf }: { items: KidsItem[]; group: stri
               )}
             </div>
           </details>
-          <div className="flex shrink-0 gap-0.5">
-            <StatusButton id={i.id} status="done" label="✓" title="בוצע" />
-            <StatusButton id={i.id} status="dismissed" label="✕" title="לא רלוונטי" />
-          </div>
+          <DoneDismiss action={setKidsItemStatus} fields={{ id: i.id }} />
         </li>
         );
       })}
     </ul>
-  );
-}
-
-function StatusButton({ id, status, label, title }: { id: string; status: string; label: string; title: string }) {
-  return (
-    <form action={setKidsItemStatus}>
-      <input type="hidden" name="id" value={id} />
-      <input type="hidden" name="status" value={status} />
-      <button className={btn.quiet} title={title} aria-label={title}>
-        {label}
-      </button>
-    </form>
   );
 }

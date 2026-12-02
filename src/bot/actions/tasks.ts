@@ -25,9 +25,28 @@ async function updateStatus(id: string, status: string, reason?: string | null) 
     })
     .eq("id", id)
     .in("account_id", await myAccounts())
-    .select("account_id, summary, type")
+    .select("account_id, summary, type, source_message_id")
     .maybeSingle();
   if (row) await logActivity(supabase, row.account_id, "task_status", id, { status, summary: row.summary, type: row.type });
+  // The same thing on the kids page (from the same message) closes with it.
+  if (row?.source_message_id && row.account_id === "personal" && status !== "open") {
+    await supabase
+      .from("kids_items")
+      .update({ status, close_reason: "user", updated_at: now })
+      .eq("account_id", "personal")
+      .eq("status", "open")
+      .eq("source_message_id", row.source_message_id);
+  }
+}
+
+// Several end-of-day items at once (the checkboxes on the day page).
+export async function setTasksStatus(formData: FormData) {
+  const ids = formData.getAll("id").map(String).filter(Boolean).slice(0, 100);
+  const status = String(formData.get("status") ?? "");
+  if (!ids.length || (status !== "done" && status !== "dismissed")) return;
+  for (const id of ids) await updateStatus(id, status);
+  revalidatePath("/bot");
+  revalidatePath("/bot/kids");
 }
 
 // Close / reopen a task. RLS limits this to the user's accounts, and column
@@ -37,6 +56,7 @@ export async function setTaskStatus(formData: FormData) {
   const status = String(formData.get("status") ?? "");
   if (!id || !(status in REASONS)) return;
   await updateStatus(id, status);
+  revalidatePath("/bot/kids");
   // "Not relevant" is also a learning signal for the classifier.
   if (status === "dismissed") {
     const account = await assertAccount(String(formData.get("account") ?? ""));
