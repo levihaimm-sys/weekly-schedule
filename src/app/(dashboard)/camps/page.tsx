@@ -5,6 +5,11 @@ import { CampSessionTabs } from "@/components/camps/camp-session-tabs";
 import { cookies } from "next/headers";
 import { CampStaffingTabs } from "@/components/camps/camp-staffing-tabs";
 import { CAMPS_TAB_COOKIE, CAMP_TAB_KEYS } from "@/components/camps/camp-tabs-config";
+import type {
+  CampConfirmationDayItem,
+  CampConfirmationRow,
+  CampConfirmationRecord,
+} from "@/components/camps/camp-confirmations-tab";
 
 export default async function CampsPage({
   searchParams,
@@ -66,6 +71,69 @@ export default async function CampsPage({
       .order("created_at"),
   ]);
 
+  // "אישור מדריכים": lessons on the weekly board during the camp dates, per instructor + day.
+  let confirmationData: {
+    dates: string[];
+    rows: CampConfirmationRow[];
+    confirmations: CampConfirmationRecord[];
+  } | null = null;
+  if (tab === "confirmations" && currentSession) {
+    const [{ data: campLessons }, { data: confs }] = await Promise.all([
+      supabase
+        .from("lessons")
+        .select(
+          "lesson_date, instructor_id, substitute_instructor_id, status, client_name, recurring_schedule:recurring_item_id(client_name), location:location_id(city)"
+        )
+        .gte("lesson_date", currentSession.start_date)
+        .lte("lesson_date", currentSession.end_date)
+        .neq("status", "cancelled"),
+      supabase
+        .from("camp_instructor_confirmations")
+        .select("instructor_id, day_key, status, note")
+        .eq("camp_session_id", currentSession.id),
+    ]);
+
+    const nameById = new Map((instructors ?? []).map((i) => [i.id, i.full_name]));
+    const byInstructor = new Map<string, Map<string, Map<string, CampConfirmationDayItem>>>();
+    const dateSet = new Set<string>();
+    for (const l of (campLessons ?? []) as unknown as {
+      lesson_date: string;
+      instructor_id: string | null;
+      substitute_instructor_id: string | null;
+      client_name: string | null;
+      recurring_schedule: { client_name: string | null } | null;
+      location: { city: string | null } | null;
+    }[]) {
+      const iid = l.substitute_instructor_id ?? l.instructor_id;
+      if (!iid) continue;
+      dateSet.add(l.lesson_date);
+      const client = (l.client_name ?? l.recurring_schedule?.client_name ?? "").trim();
+      const city = (l.location?.city ?? "").trim() === "פת" ? "פתח תקווה" : (l.location?.city ?? "").trim();
+      const days = byInstructor.get(iid) ?? new Map();
+      byInstructor.set(iid, days);
+      const places = days.get(l.lesson_date) ?? new Map();
+      days.set(l.lesson_date, places);
+      const key = `${client}|${city}`;
+      const item = places.get(key) ?? { client, city, count: 0 };
+      item.count++;
+      places.set(key, item);
+    }
+
+    const rows: CampConfirmationRow[] = [...byInstructor.entries()]
+      .map(([instructorId, days]) => ({
+        instructorId,
+        name: nameById.get(instructorId) ?? "מדריך לא ידוע",
+        days: Object.fromEntries([...days.entries()].map(([d, places]) => [d, [...places.values()]])),
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name, "he"));
+
+    confirmationData = {
+      dates: [...dateSet].sort(),
+      rows,
+      confirmations: (confs ?? []) as CampConfirmationRecord[],
+    };
+  }
+
   const requestIds = new Set((requests ?? []).map((r) => r.id));
   const filteredCandidates = (candidates ?? []).filter((c) => requestIds.has(c.camp_request_id));
 
@@ -97,6 +165,7 @@ export default async function CampsPage({
         availability={campAvailability ?? []}
         assignments={filteredAssignments}
         isArchived={isArchived}
+        confirmationData={confirmationData}
       />
     </div>
   );

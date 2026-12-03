@@ -3,7 +3,12 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Users, ClipboardList, UserCheck, LayoutGrid } from "lucide-react";
+import { Users, ClipboardList, UserCheck, LayoutGrid, ListChecks } from "lucide-react";
+import {
+  CampConfirmationsTab,
+  type CampConfirmationRow,
+  type CampConfirmationRecord,
+} from "@/components/camps/camp-confirmations-tab";
 import { CampsManager } from "@/components/camps/camps-manager";
 import { CAMPS_TAB_COOKIE } from "@/components/camps/camp-tabs-config";
 import { CampMatchingTab } from "@/components/camps/camp-matching-tab";
@@ -28,6 +33,11 @@ interface Props {
   availability: CampStaffingAvailability[];
   assignments: CampStaffingAssignment[];
   isArchived: boolean;
+  confirmationData: {
+    dates: string[];
+    rows: CampConfirmationRow[];
+    confirmations: CampConfirmationRecord[];
+  } | null;
 }
 
 const TABS = [
@@ -35,6 +45,7 @@ const TABS = [
   { key: "matching", label: "שיבוצים", icon: UserCheck },
   { key: "availability", label: "מדריכים וזמינות", icon: Users },
   { key: "requests", label: "בקשות קייטנה", icon: ClipboardList },
+  { key: "confirmations", label: "אישור מדריכים", icon: ListChecks },
 ] as const;
 
 export function CampStaffingTabs({
@@ -47,6 +58,7 @@ export function CampStaffingTabs({
   availability,
   assignments,
   isArchived,
+  confirmationData,
 }: Props) {
   const searchParams = useSearchParams();
   const currentSession = searchParams.get("session") || "";
@@ -132,6 +144,16 @@ export function CampStaffingTabs({
           requests={requests}
           instructors={instructors}
           sessionId={sessionId}
+          isArchived={isArchived}
+        />
+      )}
+
+      {activeTab === "confirmations" && confirmationData && (
+        <CampConfirmationsTab
+          sessionId={sessionId}
+          dates={confirmationData.dates}
+          rows={confirmationData.rows}
+          confirmations={confirmationData.confirmations}
           isArchived={isArchived}
         />
       )}
