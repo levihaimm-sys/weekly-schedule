@@ -438,6 +438,9 @@ function dayLabel(day: string): string {
 // Who takes mom, as a badge that stands out.
 function WhoGoes({ who }: { who: string | null }) {
   if (!who) return null;
+  if (/^(הולכת\s*)?לבד/.test(who.trim())) return <span className="inline-block rounded-full bg-sub px-2.5 py-0.5 text-sm font-medium">🚶 הולכת לבד</span>;
+  // Older files put the problem in this field; show it as a warning, not a person.
+  if (/חסר|אין מלווה|לא סוכם|לא ידוע/.test(who)) return <span className="inline-block rounded-full bg-amber-100 px-2.5 py-0.5 text-sm font-bold text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">⚠ {who}</span>;
   return (
     <span className="inline-flex items-center gap-1 rounded-full bg-accent px-2.5 py-0.5 text-sm font-bold text-white">
       🚗 לוקח/ת: {who}
