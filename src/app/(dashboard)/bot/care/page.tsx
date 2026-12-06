@@ -135,7 +135,7 @@ export default async function CarePage() {
           </p>
         )}
 
-        {dash && <DashboardView dash={dash} today={today} lastChange={history[0]?.change ?? null} />}
+        {dash && <DashboardView dash={dash} appointments={data.appointments} today={today} lastChange={history[0]?.change ?? null} />}
 
         {/* Before the bot wrote a dashboard: the old summary. */}
         {!dash && (
@@ -176,6 +176,7 @@ export default async function CarePage() {
                   {soon.map((a, i) => (
                     <li key={i} className="leading-snug">
                       <b>{[a.date ? dayLabel(a.date) : "", a.time].filter(Boolean).join(" ")}</b> · {a.what}
+                      {a.who_goes && <b className="text-accent"> · 🚗 {a.who_goes}</b>}
                       {a.where && <span className="text-muted"> · {a.where}</span>}
                     </li>
                   ))}
@@ -237,9 +238,10 @@ export default async function CarePage() {
                   main={
                     <>
                       <b>{[a.date ? dayLabel(a.date) : "בלי תאריך", a.time].filter(Boolean).join(" ")}</b> · {a.what}
+                      {a.who_goes && <b className="text-accent"> · 🚗 {a.who_goes}</b>}
                     </>
                   }
-                  sub={[a.where, a.who_goes && `הולך/ת: ${a.who_goes}`, a.notes].filter(Boolean).join(" · ") || null}
+                  sub={[a.where, a.notes].filter(Boolean).join(" · ") || null}
                 />
               ))}
             </Box>
@@ -420,24 +422,51 @@ export default async function CarePage() {
   );
 }
 
-// "2026-12-03" -> "ד' 3/12", today/tomorrow by name.
+// "2026-12-03" -> "ד' 3/12"; today/tomorrow by name, still with the date.
 function dayLabel(day: string): string {
   if (!/^\d{4}-\d{2}-\d{2}/.test(day)) return day;
   const d = new Date(`${day.slice(0, 10)}T12:00:00Z`);
   const today = israelDay(new Date());
   const tomorrow = israelDay(new Date(Date.now() + 86_400_000));
-  if (day.slice(0, 10) === today) return "היום";
-  if (day.slice(0, 10) === tomorrow) return "מחר";
   const wd = d.toLocaleDateString("he-IL", { timeZone: "Asia/Jerusalem", weekday: "short" });
   const date = d.toLocaleDateString("he-IL", { timeZone: "Asia/Jerusalem", day: "numeric", month: "numeric" });
+  if (day.slice(0, 10) === today) return `היום ${date}`;
+  if (day.slice(0, 10) === tomorrow) return `מחר ${date}`;
   return `${wd} ${date}`;
+}
+
+// Who takes mom, as a badge that stands out.
+function WhoGoes({ who }: { who: string | null }) {
+  if (!who) return null;
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-accent px-2.5 py-0.5 text-sm font-bold text-white">
+      🚗 לוקח/ת: {who}
+    </span>
+  );
+}
+
+type Visit = { date: string | null; time: string | null; what: string; where: string | null; who_goes: string | null; prep: string | null; issue: string | null };
+
+// The dashboard's coming days, plus every later appointment from the file,
+// so the list holds all known appointments, not just the next few days.
+function allVisits(week: Visit[], appointments: CareData["appointments"], today: string): Visit[] {
+  const out = week.filter((w) => !w.date || w.date >= today);
+  const seen = new Set(out.map((w) => `${w.date ?? ""}|${(w.time ?? "").slice(0, 5)}`));
+  for (const a of appointments ?? []) {
+    if (a.date && a.date < today) continue;
+    const key = `${a.date ?? ""}|${(a.time ?? "").slice(0, 5)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ date: a.date, time: a.time, what: a.what, where: a.where, who_goes: a.who_goes, prep: a.notes, issue: null });
+  }
+  return out.sort((a, b) => `${a.date ?? "9999"}${a.time ?? ""}`.localeCompare(`${b.date ?? "9999"}${b.time ?? ""}`));
 }
 
 // The top of the page: where things stand in a sentence, what needs someone
 // now, the coming days with their logistics and problems, the open decisions,
 // and what was put aside.
-function DashboardView({ dash, today, lastChange }: { dash: Dashboard; today: string; lastChange: string | null }) {
-  const week = (dash.week ?? []).filter((w) => !w.date || w.date >= today);
+function DashboardView({ dash, appointments, today, lastChange }: { dash: Dashboard; appointments: CareData["appointments"]; today: string; lastChange: string | null }) {
+  const week = allVisits(dash.week ?? [], appointments, today);
   const attention = dash.attention ?? [];
   const decisions = dash.decisions ?? [];
   const aside = dash.set_aside ?? [];
@@ -450,24 +479,21 @@ function DashboardView({ dash, today, lastChange }: { dash: Dashboard; today: st
 
       <div className="grid gap-5 md:grid-cols-5">
         <section className="md:col-span-3 rounded-2xl border border-line bg-card p-5 space-y-3">
-          <h2 className="text-lg font-bold">הימים הקרובים</h2>
+          <h2 className="text-lg font-bold">תורים וטיפולים ({week.length})</h2>
           {week.length === 0 ? (
-            <p className="text-sm text-muted">אין תורים ידועים בימים הקרובים.</p>
+            <p className="text-sm text-muted">אין תורים ידועים.</p>
           ) : (
             <ol className="space-y-3">
               {week.map((w, i) => (
                 <li key={i} className="flex gap-3">
-                  <div className="w-16 shrink-0 text-center">
-                    <p className={`font-bold leading-tight ${w.date === today ? "text-accent" : ""}`}>{w.date ? dayLabel(w.date) : "—"}</p>
+                  <div className="w-20 shrink-0 text-center">
+                    <p className={`font-bold leading-tight ${w.date === today ? "text-accent" : ""}`}>{w.date ? dayLabel(w.date) : "בלי תאריך"}</p>
                     {w.time && <p className="text-sm tabular-nums text-muted">{w.time}</p>}
                   </div>
                   <div className="min-w-0 flex-1 border-s-2 border-line ps-3 space-y-1">
                     <p className="font-semibold leading-snug">{w.what}</p>
-                    {(w.where || w.who_goes) && (
-                      <p className="text-sm text-muted leading-snug">
-                        {[w.where, w.who_goes && `הולך/ת: ${w.who_goes}`].filter(Boolean).join(" · ")}
-                      </p>
-                    )}
+                    <WhoGoes who={w.who_goes} />
+                    {w.where && <p className="text-sm text-muted leading-snug">{w.where}</p>}
                     {w.prep && <p className="text-sm leading-snug">להכין: {w.prep}</p>}
                     {w.issue && (
                       <p className="rounded-lg bg-amber-100 px-2 py-1 text-sm font-medium leading-snug text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">⚠ {w.issue}</p>
