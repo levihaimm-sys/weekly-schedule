@@ -31,7 +31,10 @@ interface RateData {
   city: string;
   rate_per_lesson: number;
   travel_rate_per_day: number;
+  travel_mode?: TravelMode | null;
 }
+
+type TravelMode = "per_day" | "per_activity";
 
 interface ExceptionData {
   lesson_id: string;
@@ -109,7 +112,9 @@ function computeGroupTotal(
 
   const workDays = new Set(active.map((l) => l.lesson_date)).size;
   const baseAmount = regularCount * ratePerLesson;
-  const travelAmount = workDays * travelPerDay;
+  // Travel is paid per work day or per lesson, depending on the rate's travel_mode.
+  const travelUnits = rate?.travel_mode === "per_activity" ? active.length : workDays;
+  const travelAmount = travelUnits * travelPerDay;
   const total = baseAmount + exceptionsAmount + travelAmount;
 
   return { active, regularCount, exceptionsAmount, workDays, baseAmount, travelAmount, total };
@@ -416,6 +421,22 @@ function ClientRateGroup({
     router.refresh();
   }
 
+  const travelMode: TravelMode = rate?.travel_mode ?? "per_day";
+
+  async function saveTravelMode(mode: TravelMode) {
+    const result = await updatePayRate(instructorId, group.client_name, group.city, {
+      rate_per_lesson: Number(rateDraft) || 0,
+      travel_rate_per_day: Number(travelDraft) || 0,
+      travel_mode: mode,
+    });
+    if (result.error) {
+      onError(result.error);
+      return;
+    }
+    onError(null);
+    router.refresh();
+  }
+
   const isUnpriced = !rate;
 
   return (
@@ -466,7 +487,7 @@ function ClientRateGroup({
         </label>
         <label className="flex items-center gap-1.5 text-xs">
           <Car size={13} className="text-muted-foreground" />
-          <span className="text-muted-foreground">נסיעות ליום:</span>
+          <span className="text-muted-foreground">נסיעות:</span>
           <input
             type="number"
             min={0}
@@ -478,6 +499,15 @@ function ClientRateGroup({
             className="w-16 rounded-md border border-border bg-background px-1.5 py-0.5 text-right"
           />
           <span className="text-muted-foreground">₪</span>
+          <select
+            value={travelMode}
+            onChange={(e) => saveTravelMode(e.target.value as TravelMode)}
+            className="rounded-md border border-border bg-background px-1 py-0.5"
+          >
+            <option value="per_day">ליום</option>
+            <option value="per_activity">לשיעור</option>
+          </select>
+          <span className="text-muted-foreground">= ₪{money(group.travelAmount)}</span>
         </label>
       </div>
 

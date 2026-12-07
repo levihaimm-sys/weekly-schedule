@@ -106,7 +106,7 @@ export default async function PayrollPage({
 
   const { data: rates } = await admin
     .from("instructor_pay_rates")
-    .select("instructor_id, client_name, city, rate_per_lesson, travel_rate_per_day")
+    .select("instructor_id, client_name, city, rate_per_lesson, travel_rate_per_day, travel_mode")
     .in("instructor_id", instructorIds.length > 0 ? instructorIds : ["__none__"]);
 
   const lessonIds = flatLessons.map((l) => l.id);
