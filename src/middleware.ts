@@ -3,7 +3,8 @@ import { NextResponse, type NextRequest } from "next/server";
 
 const LOGIN_NEXT_COOKIE = "login_next"; // keep in sync with lib/actions/auth.ts
 const BOT_SPACE_COOKIE = "bot_space"; // keep in sync with bot/lib/nav.ts
-const PUBLIC_ROUTES = ["/login", "/instructor-login", "/auth/callback", "/client-portal"];
+// /care-view/<token>: the family's read-only view of mom's care page (the page checks the token).
+const PUBLIC_ROUTES = ["/login", "/instructor-login", "/auth/callback", "/client-portal", "/care-view/"];
 const ADMIN_ROUTES = ["/dashboard", "/schedule", "/instructors", "/locations", "/reports", "/settings", "/tasks"];
 const INSTRUCTOR_ROUTES = ["/today", "/my-schedule", "/confirm-lessons", "/sign", "/profile"];
 

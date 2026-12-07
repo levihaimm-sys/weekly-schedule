@@ -24,7 +24,7 @@ import { CareTable, Field } from "@/bot/components/CareTable";
 // Opening a card shows its details, and layer 4: the WhatsApp messages it
 // came from. Everything is editable in place.
 
-const KINDS: { value: string; label: string }[] = [
+export const KINDS: { value: string; label: string }[] = [
   { value: "doctor", label: "רופאים" },
   { value: "appointment", label: "תורים" },
   { value: "drug", label: "התרופה" },
@@ -563,7 +563,7 @@ function TrackLog({ t, api }: { t: CareTrack; api: Api }) {
   );
 }
 
-function StatusPill({ status }: { status: string }) {
+export function StatusPill({ status }: { status: string }) {
   const tone = /מחר|היום|להתקשר|דחוף/.test(status)
     ? "bg-accent-soft text-accent"
     : /נבחר|ביקרנו|נקבע|בוצע|במלאי/.test(status)
@@ -575,7 +575,7 @@ function StatusPill({ status }: { status: string }) {
 }
 
 // Phone numbers become call links, emails mail links, web addresses links.
-function Linked({ text }: { text: string }) {
+export function Linked({ text }: { text: string }) {
   const parts = text.split(/((?<![\w-])(?:\+972-?|0)\d{1,2}-?\d{3}-?\d{4}(?![\w-])|[\w.+-]+@[\w-]+\.[\w.-]+|(?:https?:\/\/)?(?:www\.)?[\w-]+\.(?:com|co\.il|org\.il|org|net)(?:\/[^\s]*)?)/g);
   return (
     <>
@@ -592,7 +592,7 @@ function Linked({ text }: { text: string }) {
   );
 }
 
-function shortDate(iso: string) {
+export function shortDate(iso: string) {
   const d = new Date(iso.includes("T") || iso.includes(" ") ? iso.replace(" ", "T") : `${iso}T12:00:00`);
   if (Number.isNaN(d.getTime())) return iso;
   return d.toLocaleDateString("he-IL", { timeZone: "Asia/Jerusalem", day: "numeric", month: "numeric" });

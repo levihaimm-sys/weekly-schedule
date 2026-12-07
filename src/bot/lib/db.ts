@@ -38,6 +38,16 @@ export const createClient = cache(async () => {
 
 export type Db = Awaited<ReturnType<typeof createClient>>;
 
+// Bot database client for the family's read-only view of mom's care page
+// (/care-view/<token>), with no login: only when the token is the current
+// one in care_file. The view page only reads, and only the personal account.
+export async function careViewClient(token: string): Promise<Db | null> {
+  if (!/^[A-Za-z0-9_-]{24,}$/.test(token)) return null;
+  const db = botClient();
+  const { data } = await db.from("care_file").select("account_id").eq("account_id", "personal").eq("view_token", token).maybeSingle();
+  return data ? db : null;
+}
+
 // The accounts the logged-in user may touch: add .in("account_id", ...) to
 // every update by id.
 export async function myAccounts(): Promise<BotAccount[]> {

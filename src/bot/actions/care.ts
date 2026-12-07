@@ -44,7 +44,18 @@ export async function setChatCare(formData: FormData) {
   revalidatePath("/bot/topics");
   revalidatePath("/bot/care");
 }
-
+// The family's view-only link to this page: a new link (the old one stops
+// working) or none.
+export async function setCareViewLink(formData: FormData) {
+  const on = String(formData.get("on") ?? "") === "true";
+  await assertAccount("personal");
+  const supabase = await createClient();
+  const token = on ? Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString("base64url") : null;
+  const { error } = await supabase.from("care_file").update({ view_token: token }).eq("account_id", "personal");
+  if (error) throw new Error("השמירה נכשלה");
+  await logActivity(supabase, "personal", "care_view_link", "personal", { on });
+  revalidatePath("/bot/care");
+}
 
 // ---------------------------------------------------------------------------
 // Mom's task table (care_tasks). Every edit by Haim marks the task
