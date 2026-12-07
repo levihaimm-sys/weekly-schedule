@@ -44,7 +44,7 @@ export async function AppShell({ current, children }: { current: string; childre
               .not("care", "is", true)
           : supabase
               .from("requests")
-              .select("chat_jid, message_at, status, promised_at, snoozed_until, chats(is_group, contact_role)")
+              .select("chat_jid, message_at, status, promised_at, snoozed_until, chats(is_group, contact_role, priority)")
               .eq("account_id", "business")
               .in("status", ["open", "promised"])
               .is("ws_task_id", null)

@@ -16,14 +16,16 @@ export type OpenItem = {
   message_at: string | null;
   status: string;
   promised_at?: string | null;
-  chats: { is_group: boolean; contact_role?: string | null } | null;
+  chats: { is_group: boolean; contact_role?: string | null; priority?: string | null } | null;
 };
 
 export async function stillOpen<T extends OpenItem>(supabase: Db, rows: T[], account: "business" | "personal"): Promise<T[]> {
-  let kept = rows;
+  // 3. An ignored chat (archived on the phone) keeps no messages, so we could
+  //    never see that we answered: it is handled, not shown.
+  let kept = rows.filter((r) => r.chats?.priority !== "ignore");
   if (account === "business") {
     const recruitment = (await getAdLeads(supabase).catch(() => null))?.jids ?? new Set<string>();
-    kept = rows.filter((r) => r.chats?.contact_role !== "candidate" && !recruitment.has(r.chat_jid));
+    kept = kept.filter((r) => r.chats?.contact_role !== "candidate" && !recruitment.has(r.chat_jid));
   }
 
   const dated = kept.filter((r) => !r.chats?.is_group && r.message_at);

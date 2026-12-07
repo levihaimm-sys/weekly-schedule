@@ -24,7 +24,7 @@ export type Request = WsLink & {
   closed_by: "bot" | "user" | null;
   snoozed_until?: string | null;
   promised_at?: string | null;
-  chats: { name: string | null; is_group: boolean; phone_jid: string | null; contact_role: Role | null } | null;
+  chats: { name: string | null; is_group: boolean; phone_jid: string | null; contact_role: Role | null; priority?: string | null } | null;
 };
 
 type BriefItem = {
@@ -88,7 +88,7 @@ const GROUPS:{ key: BriefItem["group"]; label: string }[] = [
   { key: "other", label: "אחר" },
 ];
 
-export const REQUEST_COLS = `id, account_id, chat_jid, sender_jid, sender_name, message_at, quote, summary, status, close_reason, closed_by, snoozed_until, promised_at, ${WS_COLS}, chats(name, is_group, phone_jid, contact_role)`;
+export const REQUEST_COLS = `id, account_id, chat_jid, sender_jid, sender_name, message_at, quote, summary, status, close_reason, closed_by, snoozed_until, promised_at, ${WS_COLS}, chats(name, is_group, phone_jid, contact_role, priority)`;
 
 export function dayLabel(day: string): string {
   if (day === israelDay(new Date())) return "היום";
