@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { createRecurringScheduleItem, createLocation } from "@/lib/actions/schedule";
 import { DAYS_HEBREW } from "@/lib/utils/constants";
 import { SandboxHandlers, sandboxInstructor, sandboxLocation } from "./sandbox";
+import { ClientSelect } from "./client-select";
 
 export interface RecurringLessonSeed {
   day_of_week: number;
@@ -118,6 +119,10 @@ export function AddRecurringLessonDialog({
     }
     if (!startTime) {
       setError("יש להזין שעה");
+      return;
+    }
+    if (!clientName) {
+      setError("יש לבחור לקוח מהרשימה");
       return;
     }
     if (sandbox) {
@@ -305,15 +310,7 @@ export function AddRecurringLessonDialog({
             />
           </div>
 
-          <div>
-            <label className="mb-1 block text-sm font-medium">לקוח</label>
-            <input
-              type="text"
-              value={clientName}
-              onChange={(e) => setClientName(e.target.value)}
-              className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm"
-            />
-          </div>
+          <ClientSelect value={clientName} onChange={setClientName} />
 
           <div>
             <label className="mb-1 block text-sm font-medium">איש קשר</label>

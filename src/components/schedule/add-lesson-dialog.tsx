@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { X, Loader2 } from "lucide-react";
 import { createManualLesson } from "@/lib/actions/schedule";
 import { InstructorSearchSelect, LocationSearchSelect } from "./weekly-grid";
+import { ClientSelect } from "./client-select";
 
 // Snapshot of an existing lesson's fields, used to prefill this dialog when duplicating
 // a lesson instead of adding a brand-new one.
@@ -67,6 +68,10 @@ export function AddLessonDialog({
   async function handleSubmit() {
     if (!locationId) {
       setError("יש לבחור גן / מיקום");
+      return;
+    }
+    if (!clientName) {
+      setError("יש לבחור לקוח מהרשימה");
       return;
     }
     setLoading(true);
@@ -182,16 +187,7 @@ export function AddLessonDialog({
           </div>
 
           {/* Client */}
-          <div>
-            <label className="mb-1 block text-sm font-medium">לקוח</label>
-            <input
-              type="text"
-              value={clientName}
-              onChange={(e) => setClientName(e.target.value)}
-              placeholder="שם לקוח (אופציונלי)"
-              className="w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm"
-            />
-          </div>
+          <ClientSelect value={clientName} onChange={setClientName} />
 
           {/* Contact */}
           <div>

@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { startOfWeek, addDays, format } from "date-fns";
 import { getTodayInIsrael, addMinutesToTimeString } from "@/lib/utils/date";
 import { CLIENT_CITIES } from "@/lib/utils/constants";
+import { isActiveClientName } from "@/lib/actions/client-options";
 import { parseLessonCsv } from "@/lib/utils/lesson-import-csv";
 import { nameMatch, parseFreeTextDate } from "@/lib/utils/staffing";
 import {
@@ -899,6 +900,9 @@ export async function createManualLesson(data: {
   lesson_duration?: number | null;
   lessons_count?: number | null;
 }) {
+  // Every lesson is billed under a client picked from the clients list.
+  if (!(await isActiveClientName(data.client_name))) return { error: "יש לבחור לקוח מהרשימה" };
+
   const supabase = await createClient();
 
   const { data: inserted, error } = await supabase.from("lessons").insert({
@@ -1232,6 +1236,7 @@ export async function createRecurringScheduleItem(data: {
   if (!data.location_id) return { error: "יש לבחור גן / מיקום" };
   if (data.day_of_week < 0 || data.day_of_week > 6) return { error: "יום לא תקין" };
   if (!data.start_time) return { error: "יש להזין שעה" };
+  if (!(await isActiveClientName(data.client_name))) return { error: "יש לבחור לקוח מהרשימה" };
 
   const startTime = data.start_time.length === 5 ? `${data.start_time}:00` : data.start_time;
   const instructorId = data.instructor_id || null;
