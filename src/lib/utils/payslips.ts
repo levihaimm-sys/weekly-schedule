@@ -14,6 +14,8 @@ export type PayslipResult = {
   unmatchedPages: number[];
   /** ids whose slip was found but no net amount could be read */
   missingNet: string[];
+  /** person id → 0-based page indexes of their slip (for splitting the PDF) */
+  pagesById?: Record<string, number[]>;
 };
 
 const reverse = (s: string) => [...s].reverse().join("");
@@ -74,6 +76,7 @@ export function parsePayslips(
 
   const nets: Record<string, number> = {};
   const seen = new Set<string>();
+  const pagesById: Record<string, number[]> = {};
   const unmatchedPages: number[] = [];
   let current: string | null = null;
 
@@ -86,6 +89,7 @@ export function parsePayslips(
       return;
     }
     seen.add(current);
+    (pagesById[current] ??= []).push(idx);
     if (nets[current] == null) {
       const net = findNet(lines);
       if (net != null) nets[current] = net;
@@ -96,5 +100,28 @@ export function parsePayslips(
     nets,
     unmatchedPages,
     missingNet: [...seen].filter((id) => nets[id] == null),
+    pagesById,
   };
+}
+
+/** Cuts the given pages out of the original PDF into a new PDF (runs in the browser). */
+export async function splitPdfPages(original: ArrayBuffer, pages: number[]): Promise<Blob> {
+  const { PDFDocument } = await import("pdf-lib");
+  const src = await PDFDocument.load(original);
+  const out = await PDFDocument.create();
+  const copied = await out.copyPages(src, pages);
+  copied.forEach((p) => out.addPage(p));
+  const bytes = await out.save();
+  return new Blob([bytes as BlobPart], { type: "application/pdf" });
+}
+
+export function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
