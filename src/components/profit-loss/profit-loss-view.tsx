@@ -4,7 +4,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "
 import { useRouter } from "next/navigation";
 import { AlertTriangle, CheckCircle2, Download, Filter, Hand, Plus, RotateCcw, Trash2, X, XCircle } from "lucide-react";
 import { updatePayRate, addPayBonus, deletePayBonus } from "@/lib/actions/payroll";
-import { parsePayslips, type PayslipResult } from "@/lib/utils/payslips";
+import { downloadBlob, parsePayslips, splitPdfPages, type PayslipResult } from "@/lib/utils/payslips";
 import {
   addManualLessons,
   deleteManualLessons,
@@ -591,6 +591,64 @@ function computeReport(
 type Data = ReturnType<typeof computeReport>;
 type Run = (action: Promise<{ error?: string; success?: boolean }>) => Promise<void>;
 
+// A warning line that opens on click to explain where to fix it and what's recommended.
+function ExpandableNotice({
+  tone,
+  summary,
+  children,
+}: {
+  tone: "amber" | "red";
+  summary: string;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const cls =
+    tone === "amber"
+      ? "border-amber-200 bg-amber-50 text-amber-800"
+      : "border-red-200 bg-red-50 text-red-700";
+  return (
+    <div className={`rounded-lg border text-sm ${cls}`}>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="flex w-full items-start gap-2 px-3 py-2 text-start"
+      >
+        <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+        <span className="flex-1">{summary}</span>
+        <span className="shrink-0 text-xs font-medium underline">{open ? "סגור" : "פרטים ומה לעשות"}</span>
+      </button>
+      {open && <div className="border-t border-current/20 px-3 pb-3 pt-2">{children}</div>}
+    </div>
+  );
+}
+
+function UnsignedList({ lessons }: { lessons: LessonData[] }) {
+  const byInstructor = new Map<string, LessonData[]>();
+  for (const l of lessons) {
+    const list = byInstructor.get(l.instructor_name) ?? [];
+    list.push(l);
+    byInstructor.set(l.instructor_name, list);
+  }
+  const groups = [...byInstructor.entries()].sort((a, b) => a[0].localeCompare(b[0], "he"));
+  const fmt = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+  return (
+    <div className="mt-2">
+      <p className="font-medium">השיעורים שלא נחתמו:</p>
+      <ul className="mt-0.5 space-y-1">
+        {groups.map(([name, ls]) => (
+          <li key={name}>
+            <b>{name}</b> ({ls.length}):{" "}
+            {ls
+              .sort((a, b) => a.lesson_date.localeCompare(b.lesson_date))
+              .map((l) => `${fmt(l.lesson_date)} ${l.client_name}${l.city ? ` (${l.city})` : ""}`)
+              .join(" · ")}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function ProfitLossView(props: Props) {
   const { fixedExpenses, year, month, monthLabel } = props;
   const router = useRouter();
@@ -737,24 +795,98 @@ export function ProfitLossView(props: Props) {
       />
 
       {unsignedPast > 0 && (
-        <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-          <AlertTriangle size={16} className="mt-0.5 shrink-0" />
-          <span>
-            {unsignedPast} שיעורים שכבר התקיימו החודש טרם נחתמו ולכן אינם נספרים. הם ייכנסו לחישוב
-            אוטומטית לאחר החתימה (או בתיקון ידני בלשונית פירוט מדריכים).
-          </span>
-        </div>
+        <ExpandableNotice
+          tone="amber"
+          summary={`${unsignedPast} שיעורים שכבר התקיימו החודש טרם נחתמו ולכן אינם נספרים. הם ייכנסו לחישוב אוטומטית לאחר החתימה (או בתיקון ידני בלשונית פירוט מדריכים).`}
+        >
+          <p>
+            <b>למה זה קורה:</b> השכר נספר רק משיעורים שהמדריך אישר בחתימה באפליקציית המדריכים
+            (מסך &quot;אישור שיעורים&quot;). שיעור בלי חתימה לא נכנס לא לפעילויות ולא לימי העבודה
+            (וגם לא לנסיעות).
+          </p>
+          <p className="mt-1.5">
+            <b>מה מומלץ:</b>
+          </p>
+          <ol className="mt-0.5 list-decimal space-y-0.5 ps-5">
+            <li>אם השיעור התקיים — לבקש מהמדריך לחתום עליו באפליקציה. זו הדרך המועדפת: החישוב מתעדכן לבד.</li>
+            <li>אם השיעור לא התקיים — לבטל אותו או לסמן היעדרות בלוח השבועי, כדי שלא יופיע כאן.</li>
+            <li>
+              רק אם אי אפשר לקבל חתימה — לתקן ידנית את מספר הפעילויות / ימי העבודה בלשונית
+              &quot;פירוט מדריכים&quot; (הערך המתוקן יסומן בכתום).
+            </li>
+          </ol>
+          <UnsignedList lessons={props.lessons.filter((l) => !l.signed && l.lesson_date <= today)} />
+          <button
+            type="button"
+            onClick={() => setTab("detail")}
+            className="mt-2 rounded-md border border-amber-300 bg-white px-2.5 py-1 text-xs font-medium hover:bg-amber-100"
+          >
+            מעבר לפירוט מדריכים
+          </button>
+        </ExpandableNotice>
       )}
 
       {(unpricedRows > 0 || unpricedOperators > 0) && (
-        <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-          <AlertTriangle size={16} className="mt-0.5 shrink-0" />
-          <span>
-            {unpricedRows > 0 && `${unpricedRows} שורות ללא תעריף מדריך. `}
-            {unpricedOperators > 0 &&
-              `${unpricedOperators} לקוחות ללא תעריף לקוח (יש להגדיר בלשונית חשבוניות ללקוחות).`}
-          </span>
-        </div>
+        <ExpandableNotice
+          tone="red"
+          summary={`${unpricedRows > 0 ? `${unpricedRows} שורות ללא תעריף מדריך. ` : ""}${
+            unpricedOperators > 0
+              ? `${unpricedOperators} לקוחות ללא תעריף לקוח (יש להגדיר בלשונית חשבוניות ללקוחות).`
+              : ""
+          }`}
+        >
+          {unpricedRows > 0 && (
+            <div>
+              <p>
+                <b>תעריף מדריך חסר:</b> בלי תעריף השורה נספרת כ-0 ₪. מתקנים בלשונית &quot;פירוט
+                מדריכים&quot;, בעמודה &quot;תשלום לפעילות&quot; (ובאותה שורה גם &quot;תעריף
+                נסיעות&quot;). התעריף נשמר ועובר לחודשים הבאים.
+              </p>
+              <ul className="mt-1 list-disc space-y-0.5 ps-5">
+                {data.rows
+                  .filter((r) => !r.hasRate)
+                  .map((r, i) => (
+                    <li key={i}>
+                      {r.instructorName} — {r.clientName}
+                      {r.city ? `, ${r.city}` : ""}
+                    </li>
+                  ))}
+              </ul>
+              <button
+                type="button"
+                onClick={() => setTab("detail")}
+                className="mt-2 rounded-md border border-red-300 bg-white px-2.5 py-1 text-xs font-medium hover:bg-red-100"
+              >
+                מעבר לפירוט מדריכים
+              </button>
+            </div>
+          )}
+          {unpricedOperators > 0 && (
+            <div className={unpricedRows > 0 ? "mt-3" : ""}>
+              <p>
+                <b>תעריף לקוח חסר:</b> בלי תעריף ההכנסה מהלקוח נספרת כ-0 והרווח נראה נמוך מהאמת.
+                מגדירים בלשונית &quot;חשבוניות ללקוחות&quot; — תשלום לפעילות או סכום חודשי קבוע.
+              </p>
+              <ul className="mt-1 list-disc space-y-0.5 ps-5">
+                {data.operators
+                  .filter((o) => !o.rate)
+                  .map((o, i) => (
+                    <li key={i}>
+                      {o.clientName}
+                      {o.city ? `, ${o.city}` : ""}
+                    </li>
+                  ))}
+              </ul>
+              <button
+                type="button"
+                onClick={() => setTab("invoices")}
+                className="mt-2 rounded-md border border-red-300 bg-white px-2.5 py-1 text-xs font-medium hover:bg-red-100"
+              >
+                מעבר לחשבוניות ללקוחות
+              </button>
+            </div>
+          )}
+        </ExpandableNotice>
       )}
 
       {error && (
@@ -2132,8 +2264,32 @@ function BankTransferList({
   const [slips, setSlips] = useState<PayslipResult | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  // Original PDF bytes, kept in memory only (never stored) — needed to split per employee.
+  const [pdfBytes, setPdfBytes] = useState<ArrayBuffer | null>(null);
+  const [splitting, setSplitting] = useState(false);
+
+  async function downloadSlip(i: Data["instructors"][number]) {
+    const pages = slips?.pagesById?.[i.id];
+    if (!pdfBytes || !pages?.length) return;
+    const blob = await splitPdfPages(pdfBytes, pages);
+    downloadBlob(blob, `${i.name} - תלוש ${period}.pdf`);
+  }
+
+  async function downloadAllSlips() {
+    setSplitting(true);
+    try {
+      for (const i of instructors) {
+        if (!slips?.pagesById?.[i.id]?.length) continue;
+        await downloadSlip(i);
+        await new Promise((r) => setTimeout(r, 400));
+      }
+    } finally {
+      setSplitting(false);
+    }
+  }
 
   useEffect(() => {
+    setPdfBytes(null);
     try {
       const raw = localStorage.getItem(storageKey);
       setSlips(raw ? (JSON.parse(raw) as PayslipResult) : null);
@@ -2156,6 +2312,7 @@ function BankTransferList({
         throw new Error("לא נמצא 'נטו לתשלום' בקובץ. ייתכן שהמבנה שונה — שלח לי את הקובץ לבדיקה.");
       }
       setSlips(result);
+      setPdfBytes(await file.arrayBuffer());
       try {
         localStorage.setItem(storageKey, JSON.stringify(result));
       } catch {
@@ -2170,6 +2327,7 @@ function BankTransferList({
 
   function clearSlips() {
     setSlips(null);
+    setPdfBytes(null);
     try {
       localStorage.removeItem(storageKey);
     } catch {
@@ -2211,6 +2369,18 @@ function BankTransferList({
             <span className="text-green-700">
               נטו מתלושים נטען ל-{Object.keys(slips.nets).length} עובדים
             </span>
+            {pdfBytes ? (
+              <button
+                type="button"
+                onClick={downloadAllSlips}
+                disabled={splitting}
+                className="rounded-md border border-border px-3 py-1 hover:bg-muted disabled:opacity-50"
+              >
+                {splitting ? "מפצל..." : "הורד כל התלושים בנפרד"}
+              </button>
+            ) : (
+              <span className="text-xs text-muted-foreground">להורדת תלושים בנפרד — העלה שוב את הקובץ</span>
+            )}
             <button type="button" onClick={clearSlips} className="text-xs text-muted-foreground underline">
               נקה תלושים
             </button>
@@ -2266,6 +2436,16 @@ function BankTransferList({
                         מתלוש
                       </span>
                     )}
+                    {pdfBytes && slips?.pagesById?.[i.id]?.length ? (
+                      <button
+                        type="button"
+                        onClick={() => downloadSlip(i)}
+                        title="הורד את התלוש של העובד/ת"
+                        className="rounded-md border border-border p-1 hover:bg-muted"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                      </button>
+                    ) : null}
                   </span>
                 </td>
               </tr>
