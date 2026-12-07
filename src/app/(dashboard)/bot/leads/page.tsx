@@ -5,6 +5,8 @@ import { CopyPhone } from "@/bot/components/CopyPhone";
 import { formatWhen, KIND_LABELS } from "@/bot/lib/format";
 import { getAdLeads } from "@/bot/lib/leads";
 import { requireSpace } from "@/bot/lib/space";
+import { leadHandled, leadTeach } from "@/bot/actions/feedback";
+import { HandledButton, TeachForm } from "@/bot/components/Teach";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +32,7 @@ export default async function LeadsPage() {
       <AutoRefresh seconds={60} />
       <PageBody
         title="פניות גיוס"
-        subtitle="מועמדים (מהמודעה בפייסבוק ומכל מקום אחר) שמחכים לתשובה שלנו. מי שכבר ענינו לו והכדור אצלו לא מופיע כאן."
+        subtitle="מועמדים (מהמודעה בפייסבוק ומכל מקום אחר) שמחכים לתשובה שלנו. מי שכבר ענינו לו והכדור אצלו לא מופיע כאן. טיפלת בטלפון? &quot;טופל&quot; מוריד אותו עד שיכתוב שוב."
       >
         {waiting.length === 0 ? (
           <section className="rounded-2xl border border-dashed border-line p-8 text-center text-muted">
@@ -80,6 +82,16 @@ export default async function LeadsPage() {
                           ))}
                         </ul>
                         {l.answeredBefore && <p className="text-xs text-muted">פנה לראשונה {formatWhen(l.firstAt)}</p>}
+                        <div className="flex flex-wrap items-start gap-1.5">
+                          <HandledButton action={leadHandled} fields={{ jid: l.jid, name: l.name ?? l.phone ?? "" }} />
+                          <TeachForm
+                            action={leadTeach}
+                            fields={{ jid: l.jid, name: l.name ?? l.phone ?? "" }}
+                            good="מועמד/ת אמיתי/ת"
+                            bad="זה לא מועמד"
+                            placeholder="למשל: זו לקוחה שמבקשת חוג, לא מועמדת / מתאים רק לגבעתיים / כבר דיברתי איתו בטלפון"
+                          />
+                        </div>
                       </li>
                     );
                   })}
@@ -87,7 +99,7 @@ export default async function LeadsPage() {
               </section>
             ))
         )}
-        {handled > 0 && <p className="text-xs text-muted">עוד {handled} מועמדים קיבלו מאיתנו תשובה, והכדור אצלם.</p>}
+        {handled > 0 && <p className="text-xs text-muted">עוד {handled} מועמדים קיבלו מאיתנו תשובה או סומנו &quot;טופל&quot;, והכדור אצלם.</p>}
         {closedByThem > 0 && (
           <p className="text-xs text-muted">עוד {closedByThem} ענו תשובה שסוגרת את העניין (למשל &quot;לא פנוי, תודה&quot;) ולא צריך לחזור אליהם.</p>
         )}

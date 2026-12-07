@@ -9,6 +9,8 @@ import { formatWhen, israelDay } from "@/bot/lib/format";
 import { getSpace } from "@/bot/lib/space";
 import { setChatCare, type CareCard, type CareTask, type CareTrack } from "@/bot/actions/care";
 import { setTopicStatus } from "@/bot/actions/topics";
+import { careHandled, careTeach, deleteBotFeedback } from "@/bot/actions/feedback";
+import { HandledButton, TeachForm } from "@/bot/components/Teach";
 
 // Mom's care: everything about Haim's mother and her treatment, apart from
 // the rest of his private WhatsApp. Built from the care chats (the siblings'
@@ -62,7 +64,7 @@ export default async function CarePage() {
   const now = new Date();
   const monthAgo = new Date(now.getTime() - 30 * 86_400_000).toISOString();
   const freshSince = new Date(now.getTime() - 2 * 86_400_000).toISOString();
-  const [{ data: file }, { data: taskRows }, { data: topicRows }, { data: chatRows }, { data: careRows }, { data: deletedRows }, { data: trackRows }, { data: cardRows }] = await Promise.all([
+  const [{ data: file }, { data: taskRows }, { data: topicRows }, { data: chatRows }, { data: careRows }, { data: deletedRows }, { data: trackRows }, { data: cardRows }, { data: taughtRows }] = await Promise.all([
     supabase.from("care_file").select("data, history, updated_at, covered_until").eq("account_id", "personal").maybeSingle(),
     supabase.from("tasks").select(TASK_COLS).eq("account_id", "personal").eq("status", "open").eq("care", true).order("message_at", { ascending: false }).limit(200),
     supabase
@@ -85,7 +87,9 @@ export default async function CarePage() {
     supabase.from("care_tasks").select(CARE_TASK_COLS).eq("account_id", "personal").gte("deleted_at", monthAgo).order("deleted_at", { ascending: false }).limit(100),
     supabase.from("care_tracks").select(CARE_TRACK_COLS).eq("account_id", "personal").is("deleted_at", null).order("sort").order("created_at"),
     supabase.from("care_entities").select(CARE_CARD_COLS).eq("account_id", "personal").is("deleted_at", null).order("sort").order("created_at").limit(500),
+    supabase.from("bot_feedback").select("id, kind, item, verdict, note, created_at").eq("account_id", "personal").eq("area", "care").neq("verdict", "handled").order("created_at", { ascending: false }).limit(30),
   ]);
+  const taught = (taughtRows ?? []) as Taught[];
 
   const data = (file?.data ?? {}) as CareData;
   const history = (file?.history ?? []) as { at: string; change: string }[];
@@ -136,6 +140,8 @@ export default async function CarePage() {
         )}
 
         {dash && <DashboardView dash={dash} appointments={data.appointments} today={today} lastChange={history[0]?.change ?? null} />}
+
+        <TeachCare taught={taught} />
 
         {/* Before the bot wrote a dashboard: the old summary. */}
         {!dash && (
@@ -501,6 +507,16 @@ function DashboardView({ dash, appointments, today, lastChange }: { dash: Dashbo
                     {w.issue && (
                       <p className="rounded-lg bg-amber-100 px-2 py-1 text-sm font-medium leading-snug text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">⚠ {w.issue}</p>
                     )}
+                    <div className="flex flex-wrap items-start gap-1.5 pt-0.5">
+                      {w.issue && <HandledButton action={careHandled} fields={{ kind: "appointment", item: w.issue }} label="✓ הבעיה נפתרה" />}
+                      <TeachForm
+                        action={careTeach}
+                        fields={{ kind: "appointment", item: [w.date, w.time, w.what].filter(Boolean).join(" ") }}
+                        good="נכון"
+                        bad="יש פה טעות"
+                        placeholder="מה נכון? למשל: נובי לוקחת אותה, לא נילוס / התור הזה בוטל"
+                      />
+                    </div>
                   </div>
                 </li>
               ))}
@@ -524,6 +540,16 @@ function DashboardView({ dash, appointments, today, lastChange }: { dash: Dashbo
                       {a.when && <span className={`rounded-full px-2 py-0.5 font-medium ${a.urgent ? "bg-rose-600 text-white" : "bg-sub"}`}>{a.when}</span>}
                     </p>
                   )}
+                  <div className="mt-2 flex flex-wrap items-start gap-1.5">
+                    <HandledButton action={careHandled} fields={{ kind: "attention", item: a.title }} />
+                    <TeachForm
+                      action={careTeach}
+                      fields={{ kind: "attention", item: a.title }}
+                      good="טוב שהצגת"
+                      bad="לא היה צריך"
+                      placeholder="למה? למשל: זה כבר נעשה / זה של מיטל, לא שלי"
+                    />
+                  </div>
                 </li>
               ))}
             </ul>
@@ -541,6 +567,10 @@ function DashboardView({ dash, appointments, today, lastChange }: { dash: Dashbo
                   <li key={i} className="leading-snug">
                     {d.question}
                     {(d.who || d.when) && <span className="block text-sm text-muted">{[d.who, d.when].filter(Boolean).join(" · ")}</span>}
+                    <div className="mt-1.5 flex flex-wrap items-start gap-1.5">
+                      <HandledButton action={careHandled} fields={{ kind: "decision", item: d.question }} label="✓ הוחלט" />
+                      <TeachForm action={careTeach} fields={{ kind: "decision", item: d.question }} good="נכון" bad="לא מדויק" placeholder="מה הוחלט, או מה לא נכון כאן?" />
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -562,6 +592,53 @@ function DashboardView({ dash, appointments, today, lastChange }: { dash: Dashbo
         </div>
       )}
     </div>
+  );
+}
+
+type Taught = { id: number; kind: string; item: string; verdict: "good" | "bad" | "note"; note: string | null; created_at: string };
+
+// A free note for the whole page, and what was already taught (can be removed).
+function TeachCare({ taught }: { taught: Taught[] }) {
+  return (
+    <details className="rounded-2xl border border-line bg-card p-4">
+      <summary className="cursor-pointer font-bold">ללמד את הבוט על אמא{taught.length > 0 && <span className="font-normal text-muted"> ({taught.length})</span>}</summary>
+      <p className="mt-2 text-sm text-muted">
+        מה הבוט מפספס או מבין לא נכון? הוא קורא את זה בכל עדכון של התיק. אפשר גם ללמד אותו על כל פריט בנפרד, בכפתור &quot;ללמד את הבוט&quot; שליד הפריט.
+      </p>
+      <form action={careTeach} className="mt-3 space-y-2">
+        <input type="hidden" name="kind" value="general" />
+        <input type="hidden" name="verdict" value="note" />
+        <textarea
+          name="note"
+          required
+          rows={3}
+          placeholder="למשל: נובי לא נוהגת, כשהיא 'לוקחת' זה במונית. / ביבנה אמא תמיד הולכת לבד. / שאלות על הבר מצווה לא שייכות לכאן."
+          className="w-full rounded-xl border border-line bg-card px-3 py-2 text-sm"
+        />
+        <button className={btn.primary}>לשמור</button>
+      </form>
+      {taught.length > 0 && (
+        <ul className="mt-4 divide-y divide-line text-sm">
+          {taught.map((f) => (
+            <li key={f.id} className="flex justify-between gap-3 py-2">
+              <div className="min-w-0">
+                <p>
+                  {f.verdict === "good" ? "👍 " : f.verdict === "bad" ? "👎 " : "📝 "}
+                  {f.kind !== "general" && <span className="text-muted">{f.item}: </span>}
+                  {f.note ?? ""}
+                </p>
+                <p className="text-xs text-muted">{formatWhen(f.created_at)}</p>
+              </div>
+              <form action={deleteBotFeedback}>
+                <input type="hidden" name="id" value={f.id} />
+                <input type="hidden" name="account" value="personal" />
+                <button className="text-xs text-muted hover:text-red-600">מחיקה</button>
+              </form>
+            </li>
+          ))}
+        </ul>
+      )}
+    </details>
   );
 }
 

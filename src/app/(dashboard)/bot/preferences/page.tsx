@@ -3,6 +3,7 @@ import { btn } from "@/bot/components/Inbox";
 import { formatWhen } from "@/bot/lib/format";
 import { requireSpace } from "@/bot/lib/space";
 import { deleteFeedback, savePreferences } from "@/bot/actions/preferences";
+import { deleteBotFeedback } from "@/bot/actions/feedback";
 
 type Pref = { account_id: string; rules: string; learning_mode: boolean; updated_at: string; work_keywords: string[] };
 type Feedback = {
@@ -22,7 +23,7 @@ const EXAMPLE = `דוגמאות:
 
 export default async function PreferencesPage() {
   const { supabase, space } = await requireSpace();
-  const [{ data: pref }, { data: fb }] = await Promise.all([
+  const [{ data: pref }, { data: fb }, { data: more }] = await Promise.all([
     supabase.from("preferences").select("account_id, rules, learning_mode, updated_at, work_keywords").eq("account_id", space).maybeSingle(),
     supabase
       .from("task_feedback")
@@ -30,7 +31,15 @@ export default async function PreferencesPage() {
       .eq("account_id", space)
       .order("created_at", { ascending: false })
       .limit(100),
+    supabase
+      .from("bot_feedback")
+      .select("id, area, kind, item, verdict, note, created_at")
+      .eq("account_id", space)
+      .neq("verdict", "handled")
+      .order("created_at", { ascending: false })
+      .limit(100),
   ]);
+  const other = (more ?? []) as { id: number; area: "care" | "lead"; kind: string; item: string; verdict: string; note: string | null; created_at: string }[];
   const p = pref as Pref | null;
   const feedback = (fb ?? []) as unknown as Feedback[];
   const field = "w-full rounded-xl border border-line bg-card px-3 py-2";
@@ -97,6 +106,34 @@ export default async function PreferencesPage() {
             </ul>
           )}
         </section>
+
+        {other.length > 0 && (
+          <section className="space-y-2">
+            <h2 className="font-bold">מה לימדת ב{space === "personal" ? "דף של אמא" : "פניות הגיוס"} ({other.length})</h2>
+            <ul className="divide-y divide-line rounded-2xl border border-line bg-card">
+              {other.map((f) => (
+                <li key={f.id} className="p-3 text-sm flex gap-3 justify-between">
+                  <div className="min-w-0 space-y-0.5">
+                    <p>
+                      {f.verdict === "good" ? "👍" : f.verdict === "bad" ? "👎" : "📝"} {f.kind === "general" ? "הערה כללית" : f.item}
+                    </p>
+                    <p className="text-xs text-muted">
+                      {f.area === "care" ? "אמא" : "גיוס"} · {formatWhen(f.created_at)}
+                    </p>
+                    {f.note && <p className="text-foreground/80">&quot;{f.note}&quot;</p>}
+                  </div>
+                  <form action={deleteBotFeedback}>
+                    <input type="hidden" name="id" value={f.id} />
+                    <input type="hidden" name="account" value={space} />
+                    <button className="text-xs text-muted hover:text-red-600" title="מחיקת המשוב">
+                      מחיקה
+                    </button>
+                  </form>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </PageBody>
     </AppShell>
   );

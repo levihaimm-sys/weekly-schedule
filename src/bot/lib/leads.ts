@@ -113,12 +113,13 @@ async function loadAdLeads(supabase: Db): Promise<{ waiting: (Lead & { waPhone: 
 
   const { data: chats } = await supabase
     .from("chats")
-    .select("jid, name, phone_jid, thread_closed_at")
+    .select("jid, name, phone_jid, thread_closed_at, lead_handled_at, not_lead")
     .eq("account_id", "business")
     .in("jid", [...sure]);
-  const chatOf = new Map(
-    (chats ?? []).map((c) => [c.jid as string, c as { jid: string; name: string | null; phone_jid: string | null; thread_closed_at: string | null }]),
-  );
+  type ChatRow = { jid: string; name: string | null; phone_jid: string | null; thread_closed_at: string | null; lead_handled_at: string | null; not_lead: boolean | null };
+  const chatOf = new Map((chats ?? []).map((c) => [c.jid as string, c as ChatRow]));
+  // 👎 "not a candidate" in "ללמד את הבוט": never a lead again.
+  for (const c of chatOf.values()) if (c.not_lead) sure.delete(c.jid);
 
   const waiting: (Lead & { waPhone: string | null })[] = [];
   let handled = 0;
@@ -136,6 +137,12 @@ async function loadAdLeads(supabase: Db): Promise<{ waiting: (Lead & { waPhone: 
       continue;
     }
     const chat = chatOf.get(jid);
+    // Marked "טופל" by the team after their last message (a call, an answer
+    // from another phone): handled until they write again.
+    if (chat?.lead_handled_at && new Date(chat.lead_handled_at) >= new Date(pending.at(-1)!.sent_at)) {
+      handled += 1;
+      continue;
+    }
     // The bot read their last message in context and judged that it closes the
     // thread ("לא פנוי תודה", "לצערי לא מתאים לי"): nothing waits for us.
     // Answering our question ("אני מחיפה") is not closing: we owe the next step.
