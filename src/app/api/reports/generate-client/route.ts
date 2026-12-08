@@ -6,6 +6,7 @@ import React from "react";
 import {
   compareCoordinators,
   coordinatorName,
+  frameName,
   isGroupedByCoordinator,
 } from "@/lib/utils/client-report";
 
@@ -31,20 +32,31 @@ export async function POST(request: NextRequest) {
 
     const { data: recurringRows } = await supabase
       .from("recurring_schedule")
-      .select("id, contact_name")
+      .select("id, contact_name, group_name, framework")
       .eq("client_name", clientName as string);
 
     const recurringIds = (recurringRows ?? []).map((r) => r.id);
     const recurringContact = new Map(
       (recurringRows ?? []).map((r) => [r.id, r.contact_name as string | null])
     );
+    const recurringGroup = new Map(
+      (recurringRows ?? []).map((r) => [r.id, r.group_name as string | null])
+    );
+    const recurringFramework = new Map(
+      (recurringRows ?? []).map((r) => [r.id, r.framework as string | null])
+    );
     const groupByCoordinator = isGroupedByCoordinator(clientName as string);
+
+    // Cities where the client wants kindergartens and the school reported separately
+    const SPLIT_SCHOOL_CITIES = new Set(["לב השרון"]);
+    const isSchool = (framework: string | null | undefined) =>
+      !!framework && /בי"?ס|בית ספר/.test(framework);
 
     const startDate = `${year}-${String(month).padStart(2, "0")}-01`;
     const lastDay = new Date(year, month, 0).getDate();
     const endDate = `${year}-${String(month).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
 
-    const lessonSelect = `id, lesson_date, start_time, status, contact_name, recurring_item_id,
+    const lessonSelect = `id, lesson_date, start_time, status, contact_name, recurring_item_id, framework,
          instructor:instructors!lessons_instructor_id_fkey(full_name),
          location:locations!lessons_location_id_fkey(name, city)`;
 
@@ -110,8 +122,15 @@ export async function POST(request: NextRequest) {
     >();
 
     for (const lesson of lessons) {
-      const city = (lesson as any).location?.city ?? "";
-      if (!city) continue;
+      const baseCity = (lesson as any).location?.city ?? "";
+      if (!baseCity) continue;
+      let city = baseCity;
+      if (SPLIT_SCHOOL_CITIES.has(baseCity)) {
+        const framework =
+          recurringFramework.get((lesson as any).recurring_item_id) ??
+          (lesson as any).framework;
+        city = `${baseCity} – ${isSchool(framework) ? "בית ספר" : "גנים"}`;
+      }
       const coordinator = groupByCoordinator
         ? coordinatorName(
             (lesson as any).contact_name ??
@@ -146,7 +165,10 @@ export async function POST(request: NextRequest) {
         date: lessonDate.toLocaleDateString("he-IL"),
         dayOfWeek: lessonDate.getDay(),
         time: (lesson as any).start_time.slice(0, 5),
-        locationName: (lesson as any).location?.name ?? "—",
+        locationName: frameName(
+          recurringGroup.get((lesson as any).recurring_item_id),
+          (lesson as any).location?.name
+        ),
         instructorName: (lesson as any).instructor?.full_name ?? "—",
         status: (lesson as any).status,
         signatureUrl: sig?.signature_url ?? null,
