@@ -6,8 +6,9 @@
 // came after ours (or we never answered). Once we answered, the ball is theirs
 // and the lead is not shown.
 
+import { unstable_cache } from "next/cache";
 import { cache } from "react";
-import type { createClient } from "@/bot/lib/db";
+import { botClient, type createClient } from "@/bot/lib/db";
 
 type Db = Awaited<ReturnType<typeof createClient>>;
 
@@ -71,7 +72,27 @@ export function waPhone(jid: string, phoneJid: string | null): string | null {
 }
 
 // Cached per request: the menu badge and the page both ask for it.
+// Fresh: for the leads page itself.
 export const getAdLeads = cache(loadAdLeads);
+
+// The same answer kept for a minute across page loads, for the menu badge and
+// for keeping recruitment out of "חשוב". Building it reads every business
+// message since the campaign started (thousands, in pages of 1000), which made
+// every bot page take seconds. Business data only: callers already checked
+// that the user may see the business account.
+const leadsSnapshot = unstable_cache(
+  async () => {
+    const r = await loadAdLeads(botClient());
+    return { ...r, jids: [...r.jids] };
+  },
+  ["bot-ad-leads-v1"],
+  { revalidate: 60 },
+);
+
+export const getAdLeadsQuick = cache(async () => {
+  const r = await leadsSnapshot();
+  return { ...r, jids: new Set(r.jids) };
+});
 
 async function loadAdLeads(supabase: Db): Promise<{ waiting: (Lead & { waPhone: string | null })[]; handled: number; closedByThem: number; jids: Set<string> }> {
   const msgs = await allSince(supabase, CAMPAIGN_START);

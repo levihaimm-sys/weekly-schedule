@@ -1,4 +1,5 @@
-﻿import { giveFeedback, setTaskStatus, snoozeItem } from "@/bot/actions/tasks";
+﻿import { giveFeedback, setTaskStatus } from "@/bot/actions/tasks";
+import { FastForm } from "@/bot/components/FastForm";
 import { ago, formatDay, formatWhen, israelDayFromToday } from "@/bot/lib/format";
 import { Avatar, avatarKey, btn, firstName, SummaryAndQuote, tag } from "@/bot/components/Inbox";
 import { Icon } from "@/bot/components/Icon";
@@ -53,12 +54,12 @@ export function phoneOf(chatJid: string, phoneJid: string | null | undefined): s
 
 export function TaskStatusButton({ id, account, status, label, kind = "plain" }: { id: string; account: string; status: string; label: string; kind?: keyof typeof btn }) {
   return (
-    <form action={setTaskStatus}>
+    <FastForm op="taskStatus">
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="status" value={status} />
       <input type="hidden" name="account" value={account} />
       <button className={btn[kind]}>{label}</button>
-    </form>
+    </FastForm>
   );
 }
 
@@ -87,15 +88,15 @@ export function SnoozeButton({ table, id }: { table: SnoozeTable; id: string }) 
     <details className="text-sm">
       <summary className={`${btn.quiet} list-none cursor-pointer inline-flex items-center gap-1 [&::-webkit-details-marker]:hidden`}>לדחות</summary>
       <div className="mt-2 w-60 rounded-xl border border-line bg-sub/40 p-3 space-y-3">
-        <form action={snoozeItem}>
+        <FastForm op="snooze">
           <input type="hidden" name="table" value={table} />
           <input type="hidden" name="id" value={id} />
           <input type="hidden" name="day" value="tomorrow" />
           <button className={`${btn.primary} w-full`}>
             למחר
           </button>
-        </form>
-        <form action={snoozeItem} className="space-y-2">
+        </FastForm>
+        <FastForm op="snooze" className="space-y-2">
           <input type="hidden" name="table" value={table} />
           <input type="hidden" name="id" value={id} />
           <label className="block text-xs text-muted">
@@ -103,7 +104,7 @@ export function SnoozeButton({ table, id }: { table: SnoozeTable; id: string }) 
             <input type="date" name="day" required min={israelDayFromToday(1)} className="mt-1 w-full rounded-lg border border-line bg-card px-2 py-1.5 text-sm text-foreground" />
           </label>
           <button className={`${btn.plain} w-full`}>לדחות לתאריך הזה</button>
-        </form>
+        </FastForm>
       </div>
     </details>
   );
@@ -147,7 +148,7 @@ export function MissedTaskCard({ t, promise = false, assignees = [], fromPersona
   // A promise shows the chat it was made in; otherwise whoever wrote.
   const face = avatars?.get(avatarKey(t.account_id, promise || !isGroup ? t.chat_jid : t.sender_jid));
   return (
-    <li className="rounded-2xl border border-line bg-card p-4 space-y-3 has-[input[type=checkbox]:checked]:border-emerald-500 has-[input[type=checkbox]:checked]:bg-emerald-50/60 dark:has-[input[type=checkbox]:checked]:bg-emerald-950/20">
+    <li data-card className="rounded-2xl border border-line bg-card p-4 space-y-3 has-[input[type=checkbox]:checked]:border-emerald-500 has-[input[type=checkbox]:checked]:bg-emerald-50/60 dark:has-[input[type=checkbox]:checked]:bg-emerald-950/20">
       <div className="flex gap-3">
         {bulk && <input type="checkbox" name="id" value={t.id} form={TASKS_BULK_FORM} data-day="important" aria-label="לבחור" className="mt-3 size-5 shrink-0 cursor-pointer accent-emerald-600" />}
         <Avatar name={who} src={face} />
@@ -192,7 +193,7 @@ export function MissedTaskCard({ t, promise = false, assignees = [], fromPersona
 export function RememberRow({ t, fromPersonal = false, bulk = false, group = "remember" }: { t: Task; fromPersonal?: boolean; bulk?: boolean; group?: string }) {
   const where = t.chats?.is_group ? t.chats?.name : t.sender_name;
   return (
-    <li className="px-4 py-3 space-y-1.5 has-[input[type=checkbox]:checked]:bg-emerald-50/60 dark:has-[input[type=checkbox]:checked]:bg-emerald-950/20">
+    <li data-card className="px-4 py-3 space-y-1.5 has-[input[type=checkbox]:checked]:bg-emerald-50/60 dark:has-[input[type=checkbox]:checked]:bg-emerald-950/20">
       <div className="flex items-start gap-3">
         {bulk ? (
           <input type="checkbox" name="id" value={t.id} form={TASKS_BULK_FORM} data-day={group} aria-label="לבחור" className={checkboxClass} />
@@ -212,7 +213,7 @@ export function RememberRow({ t, fromPersonal = false, bulk = false, group = "re
             )}
           </p>
         </div>
-        <DoneDismiss action={setTaskStatus} fields={{ id: t.id, account: t.account_id }} doneTitle="טיפלתי" />
+        <DoneDismiss action={setTaskStatus} op="taskStatus" fields={{ id: t.id, account: t.account_id }} doneTitle="טיפלתי" />
       </div>
       <div className={`flex flex-wrap gap-1 ${bulk ? "ps-8" : "ps-5"}`}>
         <SnoozeButton table="tasks" id={t.id} />
@@ -232,18 +233,18 @@ export function SnoozedList({ items }: { items: { table: SnoozeTable; id: string
       <summary className="cursor-pointer text-muted hover:text-foreground w-fit">{items.length === 1 ? "דבר אחד נדחה" : `${items.length} דברים נדחו`}</summary>
       <ul className="mt-3 rounded-2xl border border-line bg-card divide-y divide-line">
         {items.map((s) => (
-          <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+          <li key={s.id} data-card className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
             <span className="min-w-0">
               {s.who && <b>{s.who}: </b>}
               {s.summary}
               <span className="text-muted"> · יחזור {formatDay(s.until)}</span>
             </span>
-            <form action={snoozeItem}>
+            <FastForm op="snooze" refresh>
               <input type="hidden" name="table" value={s.table} />
               <input type="hidden" name="id" value={s.id} />
               <input type="hidden" name="day" value="now" />
               <button className={btn.quiet}>להחזיר עכשיו</button>
-            </form>
+            </FastForm>
           </li>
         ))}
       </ul>

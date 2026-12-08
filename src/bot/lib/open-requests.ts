@@ -7,7 +7,7 @@
 //     here; it has its own tab.
 
 import type { createClient } from "@/bot/lib/db";
-import { getAdLeads } from "@/bot/lib/leads";
+import { getAdLeadsQuick } from "@/bot/lib/leads";
 
 type Db = Awaited<ReturnType<typeof createClient>>;
 
@@ -24,7 +24,7 @@ export async function stillOpen<T extends OpenItem>(supabase: Db, rows: T[], acc
   //    never see that we answered: it is handled, not shown.
   let kept = rows.filter((r) => r.chats?.priority !== "ignore");
   if (account === "business") {
-    const recruitment = (await getAdLeads(supabase).catch(() => null))?.jids ?? new Set<string>();
+    const recruitment = (await getAdLeadsQuick().catch(() => null))?.jids ?? new Set<string>();
     kept = kept.filter((r) => r.chats?.contact_role !== "candidate" && !recruitment.has(r.chat_jid));
   }
 

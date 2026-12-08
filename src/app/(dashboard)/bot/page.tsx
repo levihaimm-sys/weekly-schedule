@@ -193,7 +193,7 @@ async function PersonalDay() {
           </summary>
           <ul className="mt-3 rounded-2xl border border-line bg-card divide-y divide-line">
             {closedToday.map((t) => (
-              <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+              <li key={t.id} data-card className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
                 <span className="min-w-0">
                   <b>{t.sender_name ?? t.chats?.name ?? ""}:</b> {t.summary}
                   {t.close_reason && <span className="text-muted"> · {t.close_reason}</span>}
@@ -242,18 +242,22 @@ async function BusinessDay() {
   // His own promises stay; questions and asks he already answered drop out.
   const isPromise = (t: Task) => Boolean(t.sender_jid && meJids.has(t.sender_jid));
   const asked = fromPersonal.filter((t) => !isToRemember(t));
-  const answeredCheck = new Set(await stillOpen(supabase, asked.filter((t) => !isPromise(t)), "personal"));
-  const personalMissed = asked.filter((t) => isPromise(t) || answeredCheck.has(t));
-  const today = israelDay(new Date());
-  const personalRemember = fromPersonal.filter((t) => isToRemember(t) && (!t.due_at || israelDay(t.due_at) >= today));
   const everything = (openRows ?? []) as unknown as Request[];
   const isSnoozed = (r: Request) => Boolean(r.snoozed_until && r.snoozed_until > nowIso);
   const all = everything.filter((r) => !isSnoozed(r));
+  // Both checks at once: each is a trip to the bot database abroad.
+  const [stillAsked, open] = await Promise.all([
+    stillOpen(supabase, asked.filter((t) => !isPromise(t)), "personal"),
+    stillOpen(supabase, all.filter((r) => !r.ws_task_id), "business"),
+  ]);
+  const answeredCheck = new Set(stillAsked);
+  const personalMissed = asked.filter((t) => isPromise(t) || answeredCheck.has(t));
+  const today = israelDay(new Date());
+  const personalRemember = fromPersonal.filter((t) => isToRemember(t) && (!t.due_at || israelDay(t.due_at) >= today));
   const snoozedItems = everything
     .filter(isSnoozed)
     .sort((a, b) => a.snoozed_until!.localeCompare(b.snoozed_until!))
     .map((r) => ({ table: "requests" as const, id: r.id, who: r.sender_name ?? r.chats?.name ?? "", summary: r.summary, until: r.snoozed_until! }));
-  const open = await stillOpen(supabase, all.filter((r) => !r.ws_task_id), "business");
   const moved = all.filter((r) => r.ws_task_id);
   const closedToday = (closedRows ?? []) as unknown as Request[];
   const urgentAfter = pref?.urgent_after_hours ?? 4;
@@ -320,7 +324,7 @@ async function BusinessDay() {
           </summary>
           <ul className="mt-3 rounded-2xl border border-line bg-card divide-y divide-line">
             {closedToday.map((r) => (
-              <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+              <li key={r.id} data-card className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
                 <span className="min-w-0">
                   <b>{r.sender_name ?? r.chats?.name ?? ""}:</b> {r.summary}
                   {r.close_reason && <span className="text-muted"> · {r.close_reason}</span>}

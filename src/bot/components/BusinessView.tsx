@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { markBriefItemSeen, markBriefSeen, promoteBriefItem } from "@/bot/actions/brief";
-import { giveRequestFeedback, requestBriefNow, setRequestStatus } from "@/bot/actions/requests";
+import { giveRequestFeedback, requestBriefNow } from "@/bot/actions/requests";
+import { FastForm } from "@/bot/components/FastForm";
 import { createClient } from "@/bot/lib/db";
 import { formatWhen, israelDay } from "@/bot/lib/format";
 import { waitingLabel, workingHoursSince } from "@/bot/lib/business-hours";
@@ -46,24 +46,24 @@ const isSeen = (b: Brief) => Boolean(b.seen_at && b.seen_at >= b.generated_at) |
 
 function ItemSeenButton({ account, day, text }: { account: string; day: string; text: string }) {
   return (
-    <form action={markBriefItemSeen}>
+    <FastForm op="briefItemSeen">
       <input type="hidden" name="account" value={account} />
       <input type="hidden" name="day" value={day} />
       <input type="hidden" name="key" value={itemKey(text)} />
       <button title="ראיתי, להוריד מכאן" className="rounded-lg border border-line px-2 py-0.5 text-xs text-muted hover:border-accent hover:bg-accent-soft hover:text-accent">
         ✓ ראיתי
       </button>
-    </form>
+    </FastForm>
   );
 }
 
 function SeenButton({ account, days, label }: { account: string; days: string[]; label: string }) {
   return (
-    <form action={markBriefSeen}>
+    <FastForm op="briefSeen" refresh>
       <input type="hidden" name="account" value={account} />
       <input type="hidden" name="days" value={days.join(",")} />
       <button className={btn.plain}>{label}</button>
-    </form>
+    </FastForm>
   );
 }
 
@@ -99,11 +99,11 @@ export function dayLabel(day: string): string {
 
 export function RequestStatusButton({ id, status, label, kind = "plain" }: { id: string; status: string; label: string; kind?: keyof typeof btn }) {
   return (
-    <form action={setRequestStatus}>
+    <FastForm op="requestStatus">
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="status" value={status} />
       <button className={btn[kind]}>{label}</button>
-    </form>
+    </FastForm>
   );
 }
 
@@ -150,7 +150,7 @@ export function MissedRequestCard({ r, urgentAfter, assignees = [], avatars }: {
   const late = workingHoursSince(r.message_at) >= urgentAfter;
   const face = avatars?.get(avatarKey(r.account_id, isGroup ? r.sender_jid : r.chat_jid));
   return (
-    <li className="rounded-2xl border border-line bg-card p-4 space-y-3">
+    <li data-card className="rounded-2xl border border-line bg-card p-4 space-y-3">
       <div className="flex gap-3">
         <Avatar name={who} src={face} />
         <div className="min-w-0 flex-1 space-y-1">
@@ -186,13 +186,13 @@ function PromoteButtons({ account, day, idx, item }: { account: string; day: str
   }
   if (!item.chat_jid) return null;
   const button = (target: "important" | "remember", label: string) => (
-    <form action={promoteBriefItem}>
+    <FastForm op="promote" refresh>
       <input type="hidden" name="account" value={account} />
       <input type="hidden" name="day" value={day} />
       <input type="hidden" name="idx" value={idx} />
       <input type="hidden" name="target" value={target} />
       <button className="rounded-lg px-2 py-0.5 text-xs text-muted hover:bg-sub hover:text-foreground">{label}</button>
-    </form>
+    </FastForm>
   );
   return (
     <span className="shrink-0 flex gap-0.5 opacity-60 group-hover:opacity-100 focus-within:opacity-100">
@@ -208,7 +208,7 @@ function BriefItems({ brief, personal, account, active = false }: { brief: Brief
   const day = brief.day;
   const indexed = brief.items.map((item, idx) => ({ item, idx })).filter((x) => !active || !itemDone(brief, x.item));
   const row = ({ item, idx }: { item: BriefItem; idx: number }, sep: string) => (
-    <div className="group flex items-start gap-2">
+    <div data-card={active ? "" : undefined} className="group flex items-start gap-2">
       <p className="flex-1 min-w-0 leading-relaxed">
         <b>
           {item.who}
@@ -291,7 +291,7 @@ export async function BriefBlock({ account, personal }: { account: string; perso
       {unseen.map((b) => {
         const done = b.items.filter((i) => itemDone(b, i)).length;
         return (
-          <div key={b.day} className="rounded-2xl border border-line bg-card overflow-hidden">
+          <div key={b.day} data-card className="rounded-2xl border border-line bg-card overflow-hidden">
             <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-line bg-sub/60 text-sm">
               <span className="text-muted">
                 הסיכום של <b className="text-foreground">{dayLabel(b.day)}</b>

@@ -21,7 +21,9 @@ export const getBotUser = cache(async () => {
   return { id: me.userId, allowed };
 });
 
-function botClient() {
+// Service-role client with no login check. Only for server code whose caller
+// already checked access (e.g. the shared leads snapshot in leads.ts).
+export function botClient() {
   const url = process.env.BOT_SUPABASE_URL;
   const key = process.env.BOT_SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) throw new Error("BOT_SUPABASE_URL / BOT_SUPABASE_SERVICE_ROLE_KEY are not set");

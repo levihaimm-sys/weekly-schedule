@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Icon } from "@/bot/components/Icon";
 import { israelDayFromToday, minutesAgo } from "@/bot/lib/format";
-import { getAdLeads } from "@/bot/lib/leads";
+import { getAdLeads, getAdLeadsQuick } from "@/bot/lib/leads";
 import { stillOpen, type OpenItem } from "@/bot/lib/open-requests";
 import { NAV, NAV_EXTRA, type NavItem } from "@/bot/lib/nav";
 import { getSpace, type Space } from "@/bot/lib/space";
@@ -29,7 +29,35 @@ function SpaceBadge({ space }: { space: Space }) {
 export async function AppShell({ current, children }: { current: string; children: React.ReactNode }) {
   const { supabase, space } = await getSpace();
 
-  const [{ count: open }, { data: acc }] = space
+  // All the badge counts at once (each one is a trip to the bot database abroad).
+  // Leads: the one-minute snapshot, except on the leads page itself.
+  const leadsP =
+    space === "business"
+      ? (current === "/bot/leads" ? getAdLeads(supabase) : getAdLeadsQuick()).then((l) => l.waiting.length).catch(() => 0)
+      : Promise.resolve(0);
+  const careP =
+    space === "personal"
+      ? supabase
+          .from("care_tasks")
+          .select("id", { count: "exact", head: true })
+          .eq("account_id", "personal")
+          .is("deleted_at", null)
+          .neq("status", "done")
+          .or(`priority.eq.1,due.lte.${israelDayFromToday(0)}`)
+          .then((r) => r.count ?? 0)
+      : Promise.resolve(0);
+  const kidsP =
+    space === "personal"
+      ? supabase
+          .from("kids_items")
+          .select("id", { count: "exact", head: true })
+          .eq("account_id", "personal")
+          .eq("status", "open")
+          .eq("needs_parent", true)
+          .in("day", [israelDayFromToday(0), israelDayFromToday(1)])
+          .then((r) => r.count ?? 0)
+      : Promise.resolve(0);
+  const [{ count: open }, { data: acc }, leads, care, kids] = space
     ? await Promise.all([
         space === "personal"
           ? supabase
@@ -55,35 +83,13 @@ export async function AppShell({ current, children }: { current: string; childre
                 return { count: (await stillOpen(supabase, rows, "business")).length };
               }),
         supabase.from("accounts").select("connection_status, last_seen_at").eq("id", space).maybeSingle(),
+        leadsP,
+        // Mom's care: tasks that are urgent or due by today.
+        careP,
+        // The kids: what needs the father today and tomorrow.
+        kidsP,
       ])
-    : [{ count: 0 }, { data: null }];
-  const leads = space === "business" ? (await getAdLeads(supabase).catch(() => null))?.waiting.length ?? 0 : 0;
-  // Mom's care: tasks that are urgent or due by today.
-  const care =
-    space === "personal"
-      ? ((
-          await supabase
-            .from("care_tasks")
-            .select("id", { count: "exact", head: true })
-            .eq("account_id", "personal")
-            .is("deleted_at", null)
-            .neq("status", "done")
-            .or(`priority.eq.1,due.lte.${israelDayFromToday(0)}`)
-        ).count ?? 0)
-      : 0;
-  // The kids: what needs the father today and tomorrow.
-  const kids =
-    space === "personal"
-      ? ((
-          await supabase
-            .from("kids_items")
-            .select("id", { count: "exact", head: true })
-            .eq("account_id", "personal")
-            .eq("status", "open")
-            .eq("needs_parent", true)
-            .in("day", [israelDayFromToday(0), israelDayFromToday(1)])
-        ).count ?? 0)
-      : 0;
+    : [{ count: 0 }, { data: null }, 0, 0, 0];
   const counts: Record<string, number> = { open: open ?? 0, leads, care, kids };
   const seen = minutesAgo(acc?.last_seen_at);
   const connected = acc?.connection_status === "connected" && seen !== null && seen < 3;
