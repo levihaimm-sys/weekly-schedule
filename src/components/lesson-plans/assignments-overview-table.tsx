@@ -255,15 +255,16 @@ export function AssignmentsOverviewTable({
   }
 
   function handleExport() {
-    const header = ["תאריך", ...instructors.map((i) => i.name)];
+    // Same layout as the screen: dates across the top, one row per instructor
+    const q = (s: string) => `"${s.replace(/"/g, '""')}"`;
+    const header = ["מדריכה", ...weeks];
     const csvRows = [header.join(",")];
 
-    for (const week of weeks) {
-      const row = [week];
-      for (const inst of instructors) {
+    for (const inst of instructors) {
+      const row = [q(inst.name)];
+      for (const week of weeks) {
         const name = assignmentMap[week]?.[inst.id]?.lesson_plan?.name ?? "";
-        // Wrap in quotes to handle commas inside names
-        row.push(`"${name.replace(/"/g, '""')}"`);
+        row.push(q(name));
       }
       csvRows.push(row.join(","));
     }
@@ -292,22 +293,43 @@ export function AssignmentsOverviewTable({
       const lines = content.split(/\r?\n/).filter((l) => l.trim());
       if (lines.length < 2) return;
 
-      // Parse header: first column is date, rest are instructor names
       const headerCols = parseCSVLine(lines[0]);
-      const instructorNames = headerCols.slice(1);
+      const bodyRows = lines.slice(1).map(parseCSVLine);
+      // New layout: dates across the top, one row per instructor.
+      // Old layout (still accepted): dates down the side, instructors across.
+      const datesAcross = headerCols.slice(1).some((c) => normalizeDate(c.trim()));
 
-      const rows = [];
-      for (let i = 1; i < lines.length; i++) {
-        const cols = parseCSVLine(lines[i]);
-        const date = normalizeDate(cols[0]?.trim());
-        if (!date) continue;
+      let instructorNames: string[];
+      const rows: { date: string; assignments: { instructorName: string; lessonPlanName: string }[] }[] = [];
 
-        const assignments = instructorNames.map((name, idx) => ({
-          instructorName: name.trim(),
-          lessonPlanName: (cols[idx + 1] ?? "").trim(),
-        }));
-
-        rows.push({ date, assignments });
+      if (datesAcross) {
+        const valid = bodyRows.filter((cols) => (cols[0] ?? "").trim());
+        instructorNames = valid.map((cols) => cols[0].trim());
+        headerCols.forEach((raw, colIdx) => {
+          if (colIdx === 0) return;
+          const date = normalizeDate(raw.trim());
+          if (!date) return;
+          rows.push({
+            date,
+            assignments: valid.map((cols) => ({
+              instructorName: cols[0].trim(),
+              lessonPlanName: (cols[colIdx] ?? "").trim(),
+            })),
+          });
+        });
+      } else {
+        instructorNames = headerCols.slice(1);
+        for (const cols of bodyRows) {
+          const date = normalizeDate(cols[0]?.trim());
+          if (!date) continue;
+          rows.push({
+            date,
+            assignments: instructorNames.map((name, idx) => ({
+              instructorName: name.trim(),
+              lessonPlanName: (cols[idx + 1] ?? "").trim(),
+            })),
+          });
+        }
       }
 
       const res = await fetch("/api/lesson-plans/import", {
