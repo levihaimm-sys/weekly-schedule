@@ -439,7 +439,7 @@ export function WeeklyGrid({ weekDates, allLessons, instructors, locations, citi
                 : "border-border bg-background hover:bg-muted"
             }`}
           >
-            שינויים
+            השלמות
           </button>
           <button
             type="button"
@@ -450,7 +450,7 @@ export function WeeklyGrid({ weekDates, allLessons, instructors, locations, citi
                 : "border-border bg-background hover:bg-muted"
             }`}
           >
-            השלמות
+            חיסורים
           </button>
           {/* Multi-select toggle */}
           <button
@@ -796,6 +796,9 @@ export function WeeklyGrid({ weekDates, allLessons, instructors, locations, citi
                           <div className="flex items-center justify-between">
                             <span className="text-sm font-bold text-[#1C1917]">
                               {formatTime(lesson.start_time)}
+                              {lesson.lesson_duration ? (
+                                <span className="font-medium text-muted-foreground"> · {lesson.lesson_duration} דק׳</span>
+                              ) : null}
                             </span>
                             <div className="flex items-center gap-1.5">
                               <span
@@ -964,6 +967,9 @@ function MobileLessonCard({
         <div>
           <p className="text-sm font-bold text-[#1C1917]">
             {formatTime(lesson.start_time)}
+            {lesson.lesson_duration ? (
+              <span className="font-medium text-muted-foreground"> · {lesson.lesson_duration} דק׳</span>
+            ) : null}
           </p>
           {!hideInstructor && (
             <p className="mt-1 text-lg font-extrabold text-[#1C1917]">
