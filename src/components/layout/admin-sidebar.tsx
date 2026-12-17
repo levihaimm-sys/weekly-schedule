@@ -19,6 +19,7 @@ import {
   Building2,
   ClipboardCheck,
   UserSearch,
+  UserCheck,
   GitMerge,
   Table,
   Tent,
@@ -60,6 +61,7 @@ const NAV_SECTIONS: NavSection[] = [
     items: [
       { href: "/instructors", label: "מדריכים", icon: Users },
       { href: "/recruitment", label: "גיוס", icon: UserSearch },
+      { href: "/substitutes", label: "מחליפים", icon: UserCheck },
       { href: "/clients", label: "לקוחות", icon: Building2 },
     ],
   },
