@@ -11,7 +11,8 @@ const MONTHS = ["ינואר", "פברואר", "מרץ", "אפריל", "מאי", 
 const MONTHS_SHORT = ["ינו", "פבר", "מרץ", "אפר", "מאי", "יונ", "יול", "אוג", "ספט", "אוק", "נוב", "דצמ"];
 const DAYS = ["א", "ב", "ג", "ד", "ה", "ו", "ש"];
 
-type Frame = { count: number; plans: Set<string> };
+// count = confirmed lessons only; pending = past lessons on the board not yet confirmed
+type Frame = { count: number; pending: number; plans: Set<string> };
 type CoordinatorDays = Map<number, Map<string, Frame>>; // day of month → "city - frame" → count
 
 /** "עדי 054-996-3602" / "עדי אפטר סקול" → "עדי" */
@@ -135,9 +136,11 @@ export async function GET(request: NextRequest) {
       const frame = frameName(recurringGroup.get(l.recurring_item_id), l.location?.name);
       const label = city ? `${city} - ${frame}` : frame;
       const frames = days.get(day)!;
-      if (!frames.has(label)) frames.set(label, { count: 0, plans: new Set() });
+      if (!frames.has(label)) frames.set(label, { count: 0, pending: 0, plans: new Set() });
       const f = frames.get(label)!;
-      f.count++;
+      // Confirmation (instructor / admin / teacher) is the only measure of a lesson that took place
+      if (l.status === "completed") f.count++;
+      else f.pending++;
       const plan = planByWeek.get(`${l.substitute_instructor_id ?? l.instructor_id}|${weekStartOf(l.lesson_date)}`);
       if (plan) f.plans.add(plan);
     }
@@ -217,12 +220,18 @@ function buildSheet(
       set(r, [
         { col: 1, value: `${String(d).padStart(2, "0")}-${MONTHS_SHORT[month - 1]}`, style: bold },
         { col: 2, value: DAYS[dow], style: bold },
-        { col: 3, value: entry ? entry[1].count : undefined, style: plain },
+        { col: 3, value: entry && entry[1].count > 0 ? entry[1].count : undefined, style: plain },
         entry
           ? { col: 4, value: entry[0], style: plain }
           : { col: 4, value: noActivity ? (isHoliday(dateStr) ? "אין פעילות - חג" : "אין פעילות") : undefined, style: noActivity ? bold : plain },
         { col: 5, value: entry ? [...entry[1].plans].join(" / ") : undefined, style: plain },
-        { col: 6, style: plain },
+        {
+          col: 6,
+          value: entry && entry[1].pending > 0
+            ? entry[1].pending === 1 ? "ממתין לאישור" : `${entry[1].pending} ממתינים לאישור`
+            : undefined,
+          style: plain,
+        },
       ]);
       r++;
     }

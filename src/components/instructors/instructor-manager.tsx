@@ -451,7 +451,7 @@ export function InstructorManager({ instructors, lastLoginMap, scheduleClientsMa
                 type="button"
                 onClick={() => handleApplyBulkEquipment(true)}
                 disabled={isBulkSaving}
-                className="rounded-full border border-green-300 bg-green-100 px-2.5 py-1 text-xs font-semibold text-green-700 transition-colors hover:bg-green-200 disabled:opacity-50"
+                className="whitespace-nowrap rounded-full border border-green-300 bg-green-100 px-2.5 py-1 text-xs font-semibold text-green-700 transition-colors hover:bg-green-200 disabled:opacity-50"
               >
                 עם ציוד
               </button>
@@ -459,7 +459,7 @@ export function InstructorManager({ instructors, lastLoginMap, scheduleClientsMa
                 type="button"
                 onClick={() => handleApplyBulkEquipment(false)}
                 disabled={isBulkSaving}
-                className="rounded-full border border-border bg-background px-2.5 py-1 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted disabled:opacity-50"
+                className="whitespace-nowrap rounded-full border border-border bg-background px-2.5 py-1 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted disabled:opacity-50"
               >
                 בלי ציוד
               </button>
@@ -644,7 +644,7 @@ export function InstructorManager({ instructors, lastLoginMap, scheduleClientsMa
                         <button
                           type="button"
                           onClick={() => handleEquipmentToggle(instructor.id, !!instructor.has_equipment)}
-                          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                          className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
                             instructor.has_equipment
                               ? "border-green-300 bg-green-100 text-green-700 hover:bg-green-200"
                               : "border-border bg-background text-muted-foreground hover:bg-muted"

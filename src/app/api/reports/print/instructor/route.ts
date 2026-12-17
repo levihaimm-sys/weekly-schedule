@@ -1,5 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
+import { attachBoardNames } from "@/lib/queries/lesson-names";
+import { INSTRUCTOR_REPORT_FILTER } from "@/lib/utils/constants";
 
 const HEBREW_DAYS = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
 const MONTHS_HEBREW = ["ינואר","פברואר","מרץ","אפריל","מאי","יוני","יולי","אוגוסט","ספטמבר","אוקטובר","נובמבר","דצמבר"];
@@ -27,12 +29,15 @@ export async function GET(request: NextRequest) {
 
   const { data: lessons } = await supabase
     .from("lessons")
-    .select("id,lesson_date,start_time,status,location:locations!lessons_location_id_fkey(name,city)")
+    .select("id,lesson_date,start_time,status,recurring_item_id,framework,framework_name,location:locations!lessons_location_id_fkey(name,city)")
     .eq("instructor_id", instructorId)
     .gte("lesson_date", startDate).lte("lesson_date", endDate)
-    // Lessons cancelled by the office aren't the instructor's to confirm or report.
-    .neq("status", "cancelled")
+    // Lessons cancelled by the office aren't the instructor's to report; ones they reported as
+    // not held stay.
+    .or(INSTRUCTOR_REPORT_FILTER)
     .order("lesson_date").order("start_time");
+
+  await attachBoardNames(supabase, lessons ?? []);
 
   if (!lessons?.length) return new NextResponse("אין שיעורים לתקופה זו", { status: 404 });
 
@@ -55,7 +60,7 @@ export async function GET(request: NextRequest) {
       <td>${d.toLocaleDateString("he-IL")}</td>
       <td>${HEBREW_DAYS[d.getDay()]}</td>
       <td>${lesson.start_time.slice(0,5)}</td>
-      <td>${(lesson.location as any)?.name ?? "—"}</td>
+      <td>${lesson.framework_name || (lesson.location as any)?.name || "—"}</td>
       <td>${(lesson.location as any)?.city ?? "—"}</td>
       <td>${statusLabel(lesson.status)}</td>
       ${sigCell}

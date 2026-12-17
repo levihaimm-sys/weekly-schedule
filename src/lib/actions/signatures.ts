@@ -3,6 +3,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { revalidatePath } from "next/cache";
+import { INSTRUCTOR_NOT_HELD_NOTE } from "@/lib/utils/constants";
 
 /**
  * Teacher confirmation: upload signature image + create record.
@@ -313,7 +314,7 @@ export async function markLessonDidNotHappen(lessonId: string) {
     .from("lessons")
     .update({
       status: "cancelled",
-      change_notes: "לא התקיים - דווח ע״י המדריך/ה",
+      change_notes: INSTRUCTOR_NOT_HELD_NOTE,
     })
     .eq("id", lessonId);
 

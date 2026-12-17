@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import { MonthSelector } from "@/components/schedule/month-selector";
 import { ConfirmLessonsFilters } from "@/components/schedule/confirm-lessons-filters";
 import { BulkConfirmLessons } from "@/components/schedule/bulk-confirm-lessons";
+import { attachBoardNames } from "@/lib/queries/lesson-names";
+import { INSTRUCTOR_REPORT_FILTER } from "@/lib/utils/constants";
 
 export const dynamic = "force-dynamic";
 
@@ -62,11 +64,18 @@ export default async function ConfirmLessonsPage({
       lesson_date,
       start_time,
       status,
+      change_notes,
+      instructor_absence_request,
+      instructor_request_type,
+      recurring_item_id,
+      framework,
+      framework_name,
       location:locations!lessons_location_id_fkey(id, name, city, street)
     `
     )
     .eq("instructor_id", profile.instructor_id)
-    .neq("status", "cancelled");
+    // Office cancellations are hidden; lessons the instructor reported as not held stay (with undo).
+    .or(INSTRUCTOR_REPORT_FILTER);
 
   // Apply date filters
   if (params.date) {
@@ -80,6 +89,7 @@ export default async function ConfirmLessonsPage({
   query = query.order("lesson_date").order("start_time");
 
   const { data: lessons } = await query;
+  await attachBoardNames(supabase, lessons ?? []);
 
   // Fetch signatures
   const lessonIds = (lessons ?? []).map((l) => l.id);
@@ -106,7 +116,7 @@ export default async function ConfirmLessonsPage({
   
   if (params.garden) {
     filteredLessons = filteredLessons.filter((l: any) =>
-      l.location?.name?.toLowerCase().includes(params.garden!.toLowerCase())
+      l.framework_name?.toLowerCase().includes(params.garden!.toLowerCase())
     );
   }
   
@@ -128,7 +138,7 @@ export default async function ConfirmLessonsPage({
     new Set(allLessonsData.map((l: any) => l.location?.city).filter(Boolean))
   ).sort();
   const uniqueGardens = Array.from(
-    new Set(allLessonsData.map((l: any) => l.location?.name).filter(Boolean))
+    new Set(allLessonsData.map((l: any) => l.framework_name).filter(Boolean))
   ).sort();
 
   return (

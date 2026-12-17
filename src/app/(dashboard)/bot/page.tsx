@@ -193,7 +193,7 @@ async function PersonalDay() {
           </summary>
           <ul className="mt-3 rounded-2xl border border-line bg-card divide-y divide-line">
             {closedToday.map((t) => (
-              <li key={t.id} data-card className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+              <li key={t.id} data-card={`closed-task:${t.id}`} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
                 <span className="min-w-0">
                   <b>{t.sender_name ?? t.chats?.name ?? ""}:</b> {t.summary}
                   {t.close_reason && <span className="text-muted"> · {t.close_reason}</span>}
@@ -324,7 +324,7 @@ async function BusinessDay() {
           </summary>
           <ul className="mt-3 rounded-2xl border border-line bg-card divide-y divide-line">
             {closedToday.map((r) => (
-              <li key={r.id} data-card className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+              <li key={r.id} data-card={`closed-req:${r.id}`} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
                 <span className="min-w-0">
                   <b>{r.sender_name ?? r.chats?.name ?? ""}:</b> {r.summary}
                   {r.close_reason && <span className="text-muted"> · {r.close_reason}</span>}

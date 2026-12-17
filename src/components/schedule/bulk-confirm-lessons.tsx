@@ -13,7 +13,7 @@ import {
   CheckCheck,
 } from "lucide-react";
 import { formatTime } from "@/lib/utils/date";
-import { DAYS_HEBREW, INSTRUCTOR_REQUEST_TYPES } from "@/lib/utils/constants";
+import { DAYS_HEBREW, INSTRUCTOR_REQUEST_TYPES, INSTRUCTOR_NOT_HELD_NOTE } from "@/lib/utils/constants";
 import { format } from "date-fns";
 import { bulkConfirmByInstructor } from "@/lib/actions/signatures";
 import { LessonConfirmButtons } from "./lesson-confirm-buttons";
@@ -30,6 +30,7 @@ interface LessonData {
   instructor_absence_request: boolean;
   instructor_request_type: string | null;
   instructor_notes: string | null;
+  framework_name?: string | null;
   location: {
     id: string;
     name: string;
@@ -220,7 +221,7 @@ export function BulkConfirmLessons({ lessons, sigMap }: BulkConfirmLessonsProps)
                               <span className="rounded-xl bg-destructive/20 px-2 py-1 text-[10px] font-bold text-destructive">
                                 בוטל
                               </span>
-                              {(lesson.change_notes === "לא התקיים - דווח ע״י המדריך/ה" ||
+                              {(lesson.change_notes === INSTRUCTOR_NOT_HELD_NOTE ||
                                 lesson.change_notes === "לא התקיים - דווח ע״י המדריכה") && (
                                 <UndoCancellationButton lessonId={lesson.id} />
                               )}
@@ -252,7 +253,7 @@ export function BulkConfirmLessons({ lessons, sigMap }: BulkConfirmLessonsProps)
                       )}
                     </div>
                     <p className="font-bold text-sm text-foreground truncate mt-2">
-                      {lesson.location?.name}
+                      {lesson.framework_name || lesson.location?.name}
                     </p>
                   </div>
                 </div>
@@ -262,7 +263,7 @@ export function BulkConfirmLessons({ lessons, sigMap }: BulkConfirmLessonsProps)
                     <div className="mt-3 border-t border-border/50 pt-3">
                       <LessonConfirmButtons
                         lessonId={lesson.id}
-                        locationName={lesson.location?.name ?? ""}
+                        locationName={lesson.framework_name || lesson.location?.name || ""}
                         startTime={lesson.start_time}
                         signature={null}
                       />

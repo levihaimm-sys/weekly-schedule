@@ -109,28 +109,22 @@ export default async function MyLessonPlanPage() {
       {lessonPlan ? (
         <>
           {/* Header with green background */}
-          <div className="rounded-3xl bg-accent p-7 shadow-md">
-            <div className="flex items-start justify-between gap-4">
-              <div className="flex-1">
-                <h1 className="text-lg font-bold text-foreground">
-                  מערך שבועי: {lessonPlan.name}
-                </h1>
-              </div>
+          <div className="rounded-3xl bg-accent p-7 shadow-md space-y-4">
+            <h1 className="text-xl font-bold text-foreground">
+              מערך שבועי: {lessonPlan.name}
+            </h1>
 
-              <div className="flex flex-col gap-3 shrink-0">
-                {lessonPlan.playlist_url && (
-                  <a
-                    href={lessonPlan.playlist_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-2 px-6 py-3 bg-tertiary rounded-2xl font-bold text-foreground shadow-md hover:shadow-lg transition-all active:scale-[0.98]"
-                  >
-                    <Music className="w-5 h-5" />
-                    מוזיקה
-                  </a>
-                )}
-              </div>
-            </div>
+            {lessonPlan.playlist_url && (
+              <a
+                href={lessonPlan.playlist_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-center gap-2 w-full px-6 py-3 bg-tertiary rounded-2xl font-bold text-foreground shadow-md hover:shadow-lg transition-all active:scale-[0.98]"
+              >
+                <Music className="w-5 h-5" />
+                קישור למוזיקה
+              </a>
+            )}
           </div>
 
           {/* PDF Viewer - Maximum Width */}
@@ -152,28 +146,22 @@ export default async function MyLessonPlanPage() {
           </h2>
 
           {/* Next Week Header - same layout as current week */}
-          <div className="rounded-3xl bg-accent p-7 shadow-md">
-            <div className="flex items-start justify-between gap-4">
-              <div className="flex-1">
-                <h1 className="text-lg font-bold text-foreground">
-                  מערך שבועי: {nextWeekPlan.name}
-                </h1>
-              </div>
+          <div className="rounded-3xl bg-accent p-7 shadow-md space-y-4">
+            <h1 className="text-xl font-bold text-foreground">
+              מערך שבועי: {nextWeekPlan.name}
+            </h1>
 
-              <div className="flex flex-col gap-3 shrink-0">
-                {nextWeekPlan.playlist_url && (
-                  <a
-                    href={nextWeekPlan.playlist_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-2 px-6 py-3 bg-tertiary rounded-2xl font-bold text-foreground shadow-md hover:shadow-lg transition-all active:scale-[0.98]"
-                  >
-                    <Music className="w-5 h-5" />
-                    מוזיקה
-                  </a>
-                )}
-              </div>
-            </div>
+            {nextWeekPlan.playlist_url && (
+              <a
+                href={nextWeekPlan.playlist_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-center gap-2 w-full px-6 py-3 bg-tertiary rounded-2xl font-bold text-foreground shadow-md hover:shadow-lg transition-all active:scale-[0.98]"
+              >
+                <Music className="w-5 h-5" />
+                קישור למוזיקה
+              </a>
+            )}
           </div>
 
           {/* Next Week PDF Viewer */}

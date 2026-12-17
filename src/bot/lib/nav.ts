@@ -10,7 +10,7 @@ export type NavItem = { href: string; label: string; icon: string; count?: "open
 export const NAV: Record<BotSpace, NavItem[]> = {
   personal: [
     { href: "/bot", label: "סוף היום", icon: "sun", count: "open" },
-    { href: "/bot/care", label: "אמא", icon: "heart", count: "care" },
+    { href: "/bot/care", label: "אמא מבריאה", icon: "heart", count: "care" },
     { href: "/bot/kids", label: "ילדים", icon: "kids", count: "kids" },
     { href: "/bot/topics", label: "תמונת מצב", icon: "topics" },
     { href: "/bot/ask", label: "שאל את הבוט", icon: "ask" },

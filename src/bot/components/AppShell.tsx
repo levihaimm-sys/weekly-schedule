@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Icon } from "@/bot/components/Icon";
 import { israelDayFromToday, minutesAgo } from "@/bot/lib/format";
-import { getAdLeads, getAdLeadsQuick } from "@/bot/lib/leads";
+import { getAdLeads } from "@/bot/lib/leads";
 import { stillOpen, type OpenItem } from "@/bot/lib/open-requests";
 import { NAV, NAV_EXTRA, type NavItem } from "@/bot/lib/nav";
 import { getSpace, type Space } from "@/bot/lib/space";
@@ -30,11 +30,7 @@ export async function AppShell({ current, children }: { current: string; childre
   const { supabase, space } = await getSpace();
 
   // All the badge counts at once (each one is a trip to the bot database abroad).
-  // Leads: the one-minute snapshot, except on the leads page itself.
-  const leadsP =
-    space === "business"
-      ? (current === "/bot/leads" ? getAdLeads(supabase) : getAdLeadsQuick()).then((l) => l.waiting.length).catch(() => 0)
-      : Promise.resolve(0);
+  const leadsP = space === "business" ? getAdLeads(supabase).then((l) => l.waiting.length).catch(() => 0) : Promise.resolve(0);
   const careP =
     space === "personal"
       ? supabase

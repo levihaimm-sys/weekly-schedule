@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { format, startOfMonth, endOfMonth } from "date-fns";
 import { MonthNavigator } from "@/components/instructor/month-navigator";
 import { DownloadMonthlyPdf } from "@/components/instructor/download-monthly-pdf";
+import { attachBoardNames } from "@/lib/queries/lesson-names";
 
 export const dynamic = "force-dynamic";
 
@@ -55,6 +56,8 @@ export default async function MonthlySchedulePage({
       status,
       address,
       recurring_item_id,
+      framework,
+      framework_name,
       location:locations!lessons_location_id_fkey(name, city, street)
     `
     )
@@ -80,6 +83,8 @@ export default async function MonthlySchedulePage({
       lesson.address = recurring?.address ?? lesson.address ?? null;
     }
   }
+
+  await attachBoardNames(supabase, lessons ?? []);
 
   const totalLessons = lessons?.length ?? 0;
 
@@ -156,7 +161,7 @@ export default async function MonthlySchedulePage({
                       {formatTime(lesson.start_time)}
                     </td>
                     <td className="px-2 py-1.5 font-semibold">
-                      {lesson.location?.name ?? "-"}
+                      {lesson.framework_name || lesson.location?.name || "-"}
                     </td>
                     <td className="px-2 py-1.5">
                       {lesson.location?.city ?? "-"}

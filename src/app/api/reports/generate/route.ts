@@ -3,6 +3,8 @@ import { renderToBuffer } from "@react-pdf/renderer";
 import { MonthlyReportDocument } from "@/lib/pdf/report-template";
 import { NextRequest, NextResponse } from "next/server";
 import React from "react";
+import { attachBoardNames } from "@/lib/queries/lesson-names";
+import { INSTRUCTOR_REPORT_FILTER } from "@/lib/utils/constants";
 
 export async function POST(request: NextRequest) {
   try {
@@ -53,16 +55,22 @@ export async function POST(request: NextRequest) {
       lesson_date,
       start_time,
       status,
+      recurring_item_id,
+      framework,
+      framework_name,
       location:locations!lessons_location_id_fkey(name, city)
     `
     )
     .eq("instructor_id", instructorId)
     .gte("lesson_date", startDate)
     .lte("lesson_date", endDate)
-    // Lessons cancelled by the office aren't the instructor's to confirm or report.
-    .neq("status", "cancelled")
+    // Lessons cancelled by the office aren't the instructor's to report; ones they reported as
+    // not held stay.
+    .or(INSTRUCTOR_REPORT_FILTER)
     .order("lesson_date")
     .order("start_time");
+
+  await attachBoardNames(supabase, lessons ?? []);
 
   if (!lessons || lessons.length === 0) {
     return NextResponse.json(
@@ -90,7 +98,7 @@ export async function POST(request: NextRequest) {
       date: lessonDate.toLocaleDateString("he-IL"),
       dayOfWeek: lessonDate.getDay(),
       time: lesson.start_time.slice(0, 5),
-      locationName: lesson.location?.name ?? "—",
+      locationName: (lesson as any).framework_name || lesson.location?.name || "—",
       city: lesson.location?.city ?? "—",
       status: lesson.status,
       signatureUrl: sig?.signature_url ?? null,

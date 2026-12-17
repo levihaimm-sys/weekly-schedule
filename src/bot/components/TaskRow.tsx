@@ -148,7 +148,7 @@ export function MissedTaskCard({ t, promise = false, assignees = [], fromPersona
   // A promise shows the chat it was made in; otherwise whoever wrote.
   const face = avatars?.get(avatarKey(t.account_id, promise || !isGroup ? t.chat_jid : t.sender_jid));
   return (
-    <li data-card className="rounded-2xl border border-line bg-card p-4 space-y-3 has-[input[type=checkbox]:checked]:border-emerald-500 has-[input[type=checkbox]:checked]:bg-emerald-50/60 dark:has-[input[type=checkbox]:checked]:bg-emerald-950/20">
+    <li data-card={`task:${t.id}`} className="rounded-2xl border border-line bg-card p-4 space-y-3 has-[input[type=checkbox]:checked]:border-emerald-500 has-[input[type=checkbox]:checked]:bg-emerald-50/60 dark:has-[input[type=checkbox]:checked]:bg-emerald-950/20">
       <div className="flex gap-3">
         {bulk && <input type="checkbox" name="id" value={t.id} form={TASKS_BULK_FORM} data-day="important" aria-label="לבחור" className="mt-3 size-5 shrink-0 cursor-pointer accent-emerald-600" />}
         <Avatar name={who} src={face} />
@@ -193,7 +193,7 @@ export function MissedTaskCard({ t, promise = false, assignees = [], fromPersona
 export function RememberRow({ t, fromPersonal = false, bulk = false, group = "remember" }: { t: Task; fromPersonal?: boolean; bulk?: boolean; group?: string }) {
   const where = t.chats?.is_group ? t.chats?.name : t.sender_name;
   return (
-    <li data-card className="px-4 py-3 space-y-1.5 has-[input[type=checkbox]:checked]:bg-emerald-50/60 dark:has-[input[type=checkbox]:checked]:bg-emerald-950/20">
+    <li data-card={`task:${t.id}`} className="px-4 py-3 space-y-1.5 has-[input[type=checkbox]:checked]:bg-emerald-50/60 dark:has-[input[type=checkbox]:checked]:bg-emerald-950/20">
       <div className="flex items-start gap-3">
         {bulk ? (
           <input type="checkbox" name="id" value={t.id} form={TASKS_BULK_FORM} data-day={group} aria-label="לבחור" className={checkboxClass} />
@@ -201,7 +201,8 @@ export function RememberRow({ t, fromPersonal = false, bulk = false, group = "re
           <span className="mt-1.5 size-2 rounded-full bg-accent shrink-0" />
         )}
         <div className="min-w-0 flex-1">
-          <p className="leading-snug">{t.summary}</p>
+          {/* The bot's summary and the original message, like the cards in "חשוב". */}
+          <SummaryAndQuote summary={t.summary} quote={t.quote} by={firstName(t.sender_name ?? where ?? "")} />
           <p className="text-xs text-muted">
             {where}
             {t.due_at && ` · ${formatWhen(t.due_at)}`}
@@ -233,7 +234,7 @@ export function SnoozedList({ items }: { items: { table: SnoozeTable; id: string
       <summary className="cursor-pointer text-muted hover:text-foreground w-fit">{items.length === 1 ? "דבר אחד נדחה" : `${items.length} דברים נדחו`}</summary>
       <ul className="mt-3 rounded-2xl border border-line bg-card divide-y divide-line">
         {items.map((s) => (
-          <li key={s.id} data-card className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+          <li key={s.id} data-card={`snoozed:${s.id}`} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
             <span className="min-w-0">
               {s.who && <b>{s.who}: </b>}
               {s.summary}

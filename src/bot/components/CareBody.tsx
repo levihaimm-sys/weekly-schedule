@@ -144,7 +144,7 @@ export function CareBody({ view, readOnly = false, viewUrl = null }: { view: Car
       <AutoRefresh seconds={120} />
       <main className="mx-auto max-w-5xl px-4 md:px-8 py-6 md:py-10 space-y-10">
         <header className="space-y-2">
-          <h1 className="text-3xl font-bold text-balance">אמא</h1>
+          <h1 className="text-3xl font-bold text-balance">אמא מבריאה</h1>
           <p className="text-sm text-muted">
             הכול על הטיפול באמא במקום אחד, מתוך {careChats.length ? careChats.map((c) => c.name).join(", ") : "השיחות שסימנת"}, כולל מה שהבוט קרא בתמונות ובמסמכים ושמע בהקלטות.
             {file?.updated_at && <> עודכן {formatWhen(file.updated_at)}.</>}

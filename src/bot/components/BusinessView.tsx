@@ -150,7 +150,7 @@ export function MissedRequestCard({ r, urgentAfter, assignees = [], avatars }: {
   const late = workingHoursSince(r.message_at) >= urgentAfter;
   const face = avatars?.get(avatarKey(r.account_id, isGroup ? r.sender_jid : r.chat_jid));
   return (
-    <li data-card className="rounded-2xl border border-line bg-card p-4 space-y-3">
+    <li data-card={`req:${r.id}`} className="rounded-2xl border border-line bg-card p-4 space-y-3">
       <div className="flex gap-3">
         <Avatar name={who} src={face} />
         <div className="min-w-0 flex-1 space-y-1">
@@ -208,7 +208,7 @@ function BriefItems({ brief, personal, account, active = false }: { brief: Brief
   const day = brief.day;
   const indexed = brief.items.map((item, idx) => ({ item, idx })).filter((x) => !active || !itemDone(brief, x.item));
   const row = ({ item, idx }: { item: BriefItem; idx: number }, sep: string) => (
-    <div data-card={active ? "" : undefined} className="group flex items-start gap-2">
+    <div data-card={active ? `brief:${account}:${day}:${idx}` : undefined} className="group flex items-start gap-2">
       <p className="flex-1 min-w-0 leading-relaxed">
         <b>
           {item.who}
@@ -291,7 +291,7 @@ export async function BriefBlock({ account, personal }: { account: string; perso
       {unseen.map((b) => {
         const done = b.items.filter((i) => itemDone(b, i)).length;
         return (
-          <div key={b.day} data-card className="rounded-2xl border border-line bg-card overflow-hidden">
+          <div key={b.day} data-card={`brief-day:${account}:${b.day}`} className="rounded-2xl border border-line bg-card overflow-hidden">
             <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-line bg-sub/60 text-sm">
               <span className="text-muted">
                 הסיכום של <b className="text-foreground">{dayLabel(b.day)}</b>

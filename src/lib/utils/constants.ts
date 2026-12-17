@@ -19,6 +19,12 @@ export const LESSON_STATUS = {
 
 export type LessonStatus = keyof typeof LESSON_STATUS;
 
+// change_notes written when the instructor reports a lesson didn't take place (status becomes
+// "cancelled" too). Those stay in the instructor's reports; office cancellations don't.
+export const INSTRUCTOR_NOT_HELD_NOTE = "לא התקיים - דווח ע״י המדריך/ה";
+// PostgREST .or() filter: everything except lessons the office cancelled.
+export const INSTRUCTOR_REPORT_FILTER = `status.neq.cancelled,change_notes.eq."${INSTRUCTOR_NOT_HELD_NOTE}"`;
+
 export const ROLES = {
   admin: "מנהל",
   instructor: "מדריך",
