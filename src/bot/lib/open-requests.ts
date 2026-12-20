@@ -30,21 +30,18 @@ export async function stillOpen<T extends OpenItem>(supabase: Db, rows: T[], acc
 
   const dated = kept.filter((r) => !r.chats?.is_group && r.message_at);
   if (dated.length === 0) return kept;
-  const since = dated.reduce((m, r) => (r.message_at! < m ? r.message_at! : m), dated[0].message_at!);
-  const { data } = await supabase
-    .from("messages")
-    .select("chat_jid, sent_at, from_me, kind")
-    .eq("account_id", account)
-    .in("chat_jid", [...new Set(dated.map((r) => r.chat_jid))])
-    .gte("sent_at", since)
-    .not("kind", "in", "(other,deleted)")
-    .order("sent_at", { ascending: true })
-    .limit(5000);
+  // Per chat, in the database (migration 0036): fetching the messages here
+  // hit the 1000-row cap, oldest first, so our newest replies were never seen.
+  const { data, error } = await supabase.rpc("reply_state", {
+    p_account: account,
+    p_jids: [...new Set(dated.map((r) => r.chat_jid))],
+  });
+  if (error) throw new Error(`reply_state: ${error.message}`);
   const lastOurs = new Map<string, string>();
   const lastIsOurs = new Map<string, boolean>();
-  for (const m of data ?? []) {
-    if (m.from_me) lastOurs.set(m.chat_jid, m.sent_at);
-    lastIsOurs.set(m.chat_jid, m.from_me);
+  for (const m of (data ?? []) as { chat_jid: string; last_ours: string | null; last_is_ours: boolean | null }[]) {
+    if (m.last_ours) lastOurs.set(m.chat_jid, m.last_ours);
+    if (m.last_is_ours != null) lastIsOurs.set(m.chat_jid, m.last_is_ours);
   }
 
   // Newest item per chat: an older one we already answered gives way to it.
