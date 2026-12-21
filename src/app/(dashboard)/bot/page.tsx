@@ -216,7 +216,7 @@ async function BusinessDay() {
   // Work that reached Haim's personal number. Only users who may see the
   // personal account get it (RLS too), so the team never sees his private chats.
   const seesPersonal = allowed.includes("personal");
-  const [{ data: openRows }, { data: closedRows }, { data: pref }, assignees, { data: rememberRows }, { data: personalRows }, { data: acc }] = await Promise.all([
+  const [{ data: openRows }, { data: closedRows }, { data: pref }, assignees, { data: rememberRows }, { data: personalRows }, { data: acc }, { data: focusChats }] = await Promise.all([
     supabase.from("requests").select(REQUEST_COLS).eq("account_id", "business").in("status", ["open", "promised"]).order("message_at").limit(300),
     supabase
       .from("requests")
@@ -231,14 +231,20 @@ async function BusinessDay() {
     // Business "remember": what the bot noted from the chats, and what the user raised from the brief.
     supabase.from("tasks").select(TASK_COLS).eq("account_id", "business").eq("status", "open").order("message_at", { ascending: false }).limit(100),
     seesPersonal
-      ? supabase.from("tasks").select(TASK_COLS).eq("account_id", "personal").eq("status", "open").eq("work", true).order("message_at", { ascending: false }).limit(100)
+      ? supabase.from("tasks").select(TASK_COLS).eq("account_id", "personal").eq("status", "open").eq("work", true).order("message_at", { ascending: false }).limit(300)
       : Promise.resolve({ data: [] }),
     seesPersonal ? supabase.from("accounts").select("me_jids").eq("id", "personal").maybeSingle() : Promise.resolve({ data: null }),
+    // Shiran's chat (learning_focus): Haim talks with her all day and sees it anyway,
+    // so nothing from that chat goes to "work that reached private".
+    seesPersonal ? supabase.from("chats").select("jid").eq("account_id", "personal").eq("learning_focus", true) : Promise.resolve({ data: [] }),
   ]);
   const nowIso = new Date().toISOString();
   const remember = rememberOf(((rememberRows ?? []) as unknown as Task[]).filter((t) => !(t.snoozed_until && t.snoozed_until > nowIso)));
   const meJids = new Set(((acc as { me_jids?: string[] } | null)?.me_jids ?? []) as string[]);
-  const fromPersonal = ((personalRows ?? []) as unknown as Task[]).filter((t) => !(t.snoozed_until && t.snoozed_until > nowIso) && !t.ws_task_id);
+  const focusJids = new Set(((focusChats ?? []) as { jid: string }[]).map((c) => c.jid));
+  const fromPersonal = ((personalRows ?? []) as unknown as Task[]).filter(
+    (t) => !(t.snoozed_until && t.snoozed_until > nowIso) && !t.ws_task_id && !focusJids.has(t.chat_jid),
+  );
   // His own promises stay; questions and asks he already answered drop out.
   const isPromise = (t: Task) => Boolean(t.sender_jid && meJids.has(t.sender_jid));
   const asked = fromPersonal.filter((t) => !isToRemember(t));
@@ -284,7 +290,7 @@ async function BusinessDay() {
       {personalMissed.length + personalRemember.length > 0 && (
         <Section
           title="עבודה שהגיעה לפרטי"
-          hint="ענייני העמותה מהווצאפ הפרטי שלך: שירן, קבוצת המדריכים, ומדריכים ולקוחות שכתבו לך לפרטי. רק אתה רואה את זה. משהו כאן פרטי? &quot;זה פרטי&quot;, והבוט ילמד."
+          hint="ענייני העמותה מהווצאפ הפרטי שלך: קבוצת המדריכים, ומדריכים ולקוחות שכתבו לך לפרטי. רק אתה רואה את זה. משהו כאן פרטי? &quot;זה פרטי&quot;, והבוט ילמד."
           count={personalMissed.length + personalRemember.length}
         >
           {personalMissed.length > 0 && (
