@@ -33,3 +33,14 @@ export function compareCoordinators(a: string, b: string): number {
   if (b === NO_COORDINATOR) return -1;
   return a.localeCompare(b, "he");
 }
+
+/**
+ * The settlement a lesson is reported under in the "by settlement" client report (אופק):
+ * clients whose frames sit in a regional council keep the settlement in the recurring row's
+ * address ("כפר אחים"), while the location's city is the council ("באר טוביה").
+ * One-off lessons without a recurring row fall back to the location's city.
+ */
+export function settlementName(address: string | null | undefined, city: string | null | undefined): string {
+  const firstLine = (s: string | null | undefined) => (s ?? "").split("\n")[0].trim();
+  return firstLine(address) || firstLine(city);
+}

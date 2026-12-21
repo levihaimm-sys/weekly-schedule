@@ -1,6 +1,6 @@
 import { getAllInstructors } from "@/lib/queries/schedule";
 import { getDistinctClientNames } from "@/lib/actions/reports";
-import { FileText, Building2, BarChart3, Users, FileSpreadsheet, UserX } from "lucide-react";
+import { FileText, Building2, BarChart3, Users, FileSpreadsheet, UserX, MapPin } from "lucide-react";
 import { InstructorAbsenceForm } from "@/components/reports/instructor-absence-form";
 import { AfterSchoolMonthlyForm } from "@/components/reports/afterschool-monthly-form";
 import { ReportForm } from "@/components/reports/report-form";
@@ -24,6 +24,14 @@ export default async function ReportsPage() {
           <h3 className="text-lg font-semibold">דוח לקוח</h3>
         </div>
         <ClientReportForm clients={clients} />
+      </div>
+
+      <div className="rounded-xl border border-border bg-background p-6">
+        <div className="mb-4 flex items-center gap-3">
+          <MapPin className="text-teal-600" size={24} />
+          <h3 className="text-lg font-semibold">דוח אופק לפי יישובים</h3>
+        </div>
+        <ClientReportForm clients={["אופק"]} bySettlement />
       </div>
 
       <div className="rounded-xl border border-border bg-background p-6">

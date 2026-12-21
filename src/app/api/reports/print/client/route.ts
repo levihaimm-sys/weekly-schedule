@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
-import { compareCoordinators, coordinatorName, frameName, isGroupedByCoordinator } from "@/lib/utils/client-report";
+import { compareCoordinators, coordinatorName, frameName, isGroupedByCoordinator, settlementName } from "@/lib/utils/client-report";
 import { smartSortLessons } from "@/lib/utils/date";
 
 const HEBREW_DAYS = ["ראשון","שני","שלישי","רביעי","חמישי","שישי","שבת"];
@@ -21,13 +21,17 @@ export async function GET(request: NextRequest) {
   const mode     = p.get("mode") ?? "full";
   const showSigs = p.get("sigs") !== "0";
   const showInstructor = p.get("instr") !== "0";
+  // by=settlement groups by the recurring row's settlement (address) instead of the location's city — the אופק report
+  const bySettlement = p.get("by") === "settlement";
+  const placeLabel = bySettlement ? "יישוב" : "עיר";
 
   const { data: recurringRows } = await supabase
     .from("recurring_schedule")
-    .select("id, contact_name, group_name")
+    .select("id, contact_name, group_name, address")
     .eq("client_name", clientName);
   const recurringIds = (recurringRows ?? []).map((r: any) => r.id);
   const recurringContact = new Map<string, string | null>((recurringRows ?? []).map((r: any) => [r.id, r.contact_name]));
+  const recurringAddress = new Map<string, string | null>((recurringRows ?? []).map((r: any) => [r.id, r.address]));
   const recurringGroup = new Map<string, string | null>((recurringRows ?? []).map((r: any) => [r.id, r.group_name]));
   const groupByCoordinator = isGroupedByCoordinator(clientName);
 
@@ -73,7 +77,9 @@ export async function GET(request: NextRequest) {
   const groupMap = new Map<string, CityGroup>();
 
   for (const lesson of lessons as any[]) {
-    const city = lesson.location?.city ?? "";
+    const city = bySettlement
+      ? settlementName(recurringAddress.get(lesson.recurring_item_id), lesson.location?.city)
+      : lesson.location?.city ?? "";
     if (!city) continue;
     const coordinator = groupByCoordinator
       ? coordinatorName(lesson.contact_name ?? recurringContact.get(lesson.recurring_item_id))
@@ -157,7 +163,7 @@ export async function GET(request: NextRequest) {
         <td>${d.instrConf}</td>
       </tr>`).join("");
     tableHtml = `<table>
-      <thead><tr><th>עיר</th><th>סה"כ</th><th>הושלמו</th><th>בוטלו</th><th>אישור גננת</th><th>אישור מדריכה</th></tr></thead>
+      <thead><tr><th>${placeLabel}</th><th>סה"כ</th><th>הושלמו</th><th>בוטלו</th><th>אישור גננת</th><th>אישור מדריכה</th></tr></thead>
       <tbody>${summaryRows}</tbody>
     </table>`;
   }
@@ -170,7 +176,7 @@ export async function GET(request: NextRequest) {
 <html dir="rtl" lang="he">
 <head>
 <meta charset="UTF-8">
-<title>דוח ללקוח - ${clientName} - ${MONTHS_HEBREW[month-1]}</title>
+<title>דוח ללקוח - ${clientName}${bySettlement ? " לפי יישובים" : ""} - ${MONTHS_HEBREW[month-1]}</title>
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;700&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -197,7 +203,7 @@ td{padding:4pt 5pt;text-align:center;border-bottom:.5pt solid #e4e4e7;vertical-a
   <button class="btn-back" onclick="history.back()">← חזור</button>
 </div>
 <h1>חיים בתנועה - דוח לקוח חודשי</h1>
-<div class="sub">${clientName}<br>${MONTHS_HEBREW[month-1]} ${year}</div>
+<div class="sub">${clientName}${bySettlement ? " · לפי יישובים" : ""}<br>${MONTHS_HEBREW[month-1]} ${year}</div>
 <hr>
 ${tableHtml}
 <div class="summary">סה"כ: ${lessons.length} | הושלמו: ${totalCompleted} | בוטלו: ${totalCancelled}${showSigs ? ` | מאושר: ${totalConf}` : ""}</div>

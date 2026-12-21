@@ -38,9 +38,17 @@ const statusColor: Record<string, string> = {
   substitute: "bg-purple-50 text-purple-700",
 };
 
-export function ClientReportForm({ clients }: { clients: string[] }) {
+export function ClientReportForm({
+  clients,
+  bySettlement = false,
+}: {
+  clients: string[];
+  // Group by the frame's settlement instead of the location's city (the אופק report); the client is fixed
+  bySettlement?: boolean;
+}) {
   const now = new Date();
   const [client, setClient] = useState<string>(clients[0] ?? "");
+  const placeLabel = bySettlement ? "יישוב" : "עיר";
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [year, setYear] = useState(now.getFullYear());
   const [mode, setMode] = useState<"full" | "summary">("full");
@@ -54,7 +62,7 @@ export function ClientReportForm({ clients }: { clients: string[] }) {
   function handleSubmit() {
     setError(null);
     startTransition(async () => {
-      const result = await getClientReportData(client, month, year);
+      const result = await getClientReportData(client, month, year, bySettlement);
       if (result.error) {
         setError(result.error);
       } else {
@@ -125,7 +133,7 @@ export function ClientReportForm({ clients }: { clients: string[] }) {
     <div className="space-y-4">
       {/* Controls */}
       <div className="flex flex-wrap items-end gap-3">
-        <div>
+        {clients.length > 1 && <div>
           <label className="mb-1 block text-xs font-medium text-muted-foreground">לקוח</label>
           <select
             value={client}
@@ -136,7 +144,7 @@ export function ClientReportForm({ clients }: { clients: string[] }) {
               <option key={c} value={c}>{c}</option>
             ))}
           </select>
-        </div>
+        </div>}
         <div>
           <label className="mb-1 block text-xs font-medium text-muted-foreground">חודש</label>
           <select
@@ -203,13 +211,13 @@ export function ClientReportForm({ clients }: { clients: string[] }) {
           הצג דוח
         </button>
         <a
-          href={`/api/reports/print/client?client=${encodeURIComponent(client)}&month=${month}&year=${year}&mode=${mode}&sigs=${showSigs ? "1" : "0"}&instr=${showInstructor ? "1" : "0"}`}
+          href={`/api/reports/print/client?client=${encodeURIComponent(client)}&month=${month}&year=${year}&mode=${mode}&sigs=${showSigs ? "1" : "0"}&instr=${showInstructor ? "1" : "0"}${bySettlement ? "&by=settlement" : ""}`}
           className="flex items-center gap-2 rounded-lg bg-primary px-5 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
         >
           <Printer size={14} />
           הדפס PDF
         </a>
-        <button
+        {!bySettlement && <button
           onClick={handleDownload}
           disabled={downloading}
           className="flex items-center gap-2 rounded-lg border border-border px-5 py-2 text-sm font-medium transition-colors hover:bg-muted disabled:opacity-50"
@@ -220,7 +228,7 @@ export function ClientReportForm({ clients }: { clients: string[] }) {
             <Download size={14} />
           )}
           PDF (ישן)
-        </button>
+        </button>}
       </div>
 
       {error && (
@@ -256,7 +264,7 @@ export function ClientReportForm({ clients }: { clients: string[] }) {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-border bg-muted/40 text-right text-xs font-medium text-muted-foreground">
-                    <th className="px-4 py-3">עיר</th>
+                    <th className="px-4 py-3">{placeLabel}</th>
                     <th className="px-4 py-3 text-center">סה"כ</th>
                     <th className="px-4 py-3 text-center">הושלמו</th>
                     <th className="px-4 py-3 text-center">בוטלו</th>

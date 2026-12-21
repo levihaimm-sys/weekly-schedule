@@ -2,7 +2,7 @@
 
 import { createAdminClient } from "@/lib/supabase/admin";
 import { resolveLessonClient } from "@/lib/utils/client-name";
-import { coordinatorName, frameName, isGroupedByCoordinator } from "@/lib/utils/client-report";
+import { coordinatorName, frameName, isGroupedByCoordinator, settlementName } from "@/lib/utils/client-report";
 import { smartSortLessons } from "@/lib/utils/date";
 
 /**
@@ -54,7 +54,8 @@ export interface ClientReportData {
 export async function getClientReportData(
   client: string,
   month: number,
-  year: number
+  year: number,
+  bySettlement = false
 ): Promise<{ data?: ClientReportData; error?: string }> {
   const supabase = createAdminClient();
   const startDate = `${year}-${String(month).padStart(2, "0")}-01`;
@@ -63,10 +64,11 @@ export async function getClientReportData(
 
   const { data: recurringRows } = await supabase
     .from("recurring_schedule")
-    .select("id, contact_name, group_name")
+    .select("id, contact_name, group_name, address")
     .eq("client_name", client);
 
   const recurringIds = (recurringRows ?? []).map((r) => r.id);
+  const recurringAddress = new Map((recurringRows ?? []).map((r) => [r.id, r.address as string | null]));
   const recurringContact = new Map((recurringRows ?? []).map((r) => [r.id, r.contact_name as string | null]));
   const recurringGroup = new Map((recurringRows ?? []).map((r) => [r.id, r.group_name as string | null]));
   const groupByCoordinator = isGroupedByCoordinator(client);
@@ -134,7 +136,9 @@ export async function getClientReportData(
       status: l.status,
       instructorName: l.instructor?.full_name ?? "—",
       locationName: frameName(recurringGroup.get(l.recurring_item_id), l.location?.name),
-      city: l.location?.city ?? "—",
+      city: (bySettlement
+        ? settlementName(recurringAddress.get(l.recurring_item_id), l.location?.city)
+        : l.location?.city) || "—",
       coordinator: groupByCoordinator
         ? coordinatorName(l.contact_name ?? recurringContact.get(l.recurring_item_id))
         : undefined,
