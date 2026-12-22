@@ -432,6 +432,12 @@ function computeReport(
       instructorMap.get(r.instructorId)!.push(r);
     }
 
+    // Pay + travel over the whole month, regardless of filters: what is recorded when marking paid.
+    const monthPay = new Map<string, number>();
+    for (const r of allRows) {
+      monthPay.set(r.instructorId, (monthPay.get(r.instructorId) ?? 0) + r.pay + r.travel);
+    }
+
     const instructors = [...instructorMap.entries()].map(([id, rs]) => {
       const f = rs[0];
       const bonusItems = bonusByInstructor.get(id) ?? [];
@@ -460,6 +466,7 @@ function computeReport(
         bonusItems,
         paid: paidSet.has(id),
         deposit,
+        monthDeposit: (monthPay.get(id) ?? 0) + bonus,
         employerCost,
         total,
         average: activities > 0 ? total / activities : 0,
@@ -1518,7 +1525,7 @@ function DetailTable({
                     <span className="flex items-center gap-2">
                       <PaidToggle
                         paid={ins.paid}
-                        onChange={(p) => run(setPayeePaid(ins.id, year, month, p))}
+                        onChange={(p) => run(setPayeePaid(ins.id, year, month, p, ins.monthDeposit))}
                       />
                       <span
                         className="h-2.5 w-2.5 shrink-0 rounded-full"
@@ -2186,7 +2193,7 @@ function PayrollTable({
                         <span className="flex items-center gap-2">
                           <PaidToggle
                             paid={i.paid}
-                            onChange={(p) => run(setPayeePaid(i.id, year, month, p))}
+                            onChange={(p) => run(setPayeePaid(i.id, year, month, p, i.monthDeposit))}
                           />
                           {i.name}
                         </span>
@@ -2417,7 +2424,7 @@ function BankTransferList({
               <tr key={i.id} className="border-b border-border/50 even:bg-blue-50">
                 <td className="px-3 py-1.5">
                   <span className="flex items-center gap-2">
-                    <PaidToggle paid={i.paid} onChange={(p) => run(setPayeePaid(i.id, year, month, p))} />
+                    <PaidToggle paid={i.paid} onChange={(p) => run(setPayeePaid(i.id, year, month, p, i.monthDeposit))} />
                     <CopyButton text={`${i.name} ${period}`}>
                       {i.name} {period}
                     </CopyButton>

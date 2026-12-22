@@ -231,8 +231,69 @@ export async function deleteManualLessons(id: string) {
   return { success: true };
 }
 
+// Months before this were loaded once from the payroll file and are never overwritten.
+const RECEIPTS_AUTO_FROM = { year: 2026, month: 12 };
+
+// Keeps קבלות מדריכים in step with the "paid" mark. Office workers and employees have no row there.
+async function syncReceiptRow(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  payeeId: string,
+  year: number,
+  month: number,
+  paid: boolean,
+  amount: number
+) {
+  if (payeeId.startsWith("office__")) return null;
+  const table = "instructor_monthly_receipts";
+
+  if (!paid) {
+    // A row whose receipt already arrived stays.
+    const { error } = await supabase
+      .from(table)
+      .delete()
+      .match({ instructor_id: payeeId, year, month, receipt_received: false });
+    return error;
+  }
+
+  const [settingsRes, instructorRes] = await Promise.all([
+    supabase
+      .from("instructor_employment_settings")
+      .select("employment_type")
+      .eq("instructor_id", payeeId)
+      .maybeSingle(),
+    supabase.from("instructors").select("full_name").eq("id", payeeId).single(),
+  ]);
+  const readError = settingsRes.error ?? instructorRes.error;
+  if (readError) return readError;
+  if (settingsRes.data?.employment_type === "employee" || !(amount > 0)) return null;
+
+  const isAuto =
+    year > RECEIPTS_AUTO_FROM.year ||
+    (year === RECEIPTS_AUTO_FROM.year && month >= RECEIPTS_AUTO_FROM.month);
+  const { error } = await supabase.from(table).upsert(
+    {
+      instructor_id: payeeId,
+      instructor_name: instructorRes.data!.full_name,
+      year,
+      month,
+      amount_paid: Math.round(amount * 100) / 100,
+      amount_source: "מערכת השיבוצים",
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "instructor_id,year,month", ignoreDuplicates: !isAuto }
+  );
+  return error;
+}
+
 // payeeId: instructor id, or "office__<worker id>" for office workers.
-export async function setPayeePaid(payeeId: string, year: number, month: number, paid: boolean) {
+// amount: the payee's deposit for the whole month, recorded in קבלות מדריכים.
+export async function setPayeePaid(
+  payeeId: string,
+  year: number,
+  month: number,
+  paid: boolean,
+  amount: number
+) {
   const { supabase, error: authError } = await requireOwner();
   if (!supabase) return { error: authError };
 
@@ -245,7 +306,13 @@ export async function setPayeePaid(payeeId: string, year: number, month: number,
 
   if (error) return { error: "שגיאה בשמירה: " + error.message };
 
+  const receiptError = await syncReceiptRow(supabase, payeeId, year, month, paid, amount);
+
   revalidatePath(PATH);
+  revalidatePath("/receipts");
+  if (receiptError) {
+    return { error: 'הסימון "שולם" נשמר, אבל עמוד הקבלות לא התעדכן: ' + receiptError.message };
+  }
   return { success: true };
 }
 

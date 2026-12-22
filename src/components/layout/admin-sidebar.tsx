@@ -27,6 +27,7 @@ import {
   TrendingUp,
   FlaskConical,
   Receipt,
+  ReceiptText,
   MessageCircle,
   ChevronDown,
   Megaphone,
@@ -149,6 +150,7 @@ export function AdminSidebar({
           title: "אישי",
           items: [
             { href: "/payroll", label: "שכר מדריכים", icon: Banknote },
+            { href: "/receipts", label: "קבלות מדריכים", icon: ReceiptText },
             { href: "/invoices", label: "חשבוניות", icon: Receipt },
             { href: "/profit-loss", label: "רווח והפסד", icon: TrendingUp },
             { href: "/ad-campaigns", label: "קמפייני גיוס", icon: Megaphone },
@@ -161,7 +163,10 @@ export function AdminSidebar({
           ...NAV_SECTIONS,
           {
             title: "אישי",
-            items: [{ href: "/payroll", label: "שכר מדריכים", icon: Banknote }],
+            items: [
+              { href: "/payroll", label: "שכר מדריכים", icon: Banknote },
+              { href: "/receipts", label: "קבלות מדריכים", icon: ReceiptText },
+            ],
           },
         ]
       : NAV_SECTIONS;
