@@ -29,10 +29,12 @@ CREATE UNIQUE INDEX IF NOT EXISTS instructor_monthly_receipts_unlinked_key
 
 ALTER TABLE instructor_monthly_receipts ENABLE ROW LEVEL SECURITY;
 
-DROP POLICY IF EXISTS "Payroll access can manage receipts" ON instructor_monthly_receipts;
-CREATE POLICY "Payroll access can manage receipts" ON instructor_monthly_receipts
+-- Owner only for now. Opening it to can_view_payroll later needs a new policy here,
+-- plus the page, the action and the sidebar.
+DROP POLICY IF EXISTS "Owner can manage receipts" ON instructor_monthly_receipts;
+CREATE POLICY "Owner can manage receipts" ON instructor_monthly_receipts
   FOR ALL USING (
-    EXISTS (SELECT 1 FROM profiles WHERE id = auth.uid() AND (is_owner = true OR can_view_payroll = true))
+    EXISTS (SELECT 1 FROM profiles WHERE id = auth.uid() AND is_owner = true)
   ) WITH CHECK (
-    EXISTS (SELECT 1 FROM profiles WHERE id = auth.uid() AND (is_owner = true OR can_view_payroll = true))
+    EXISTS (SELECT 1 FROM profiles WHERE id = auth.uid() AND is_owner = true)
   );

@@ -163,10 +163,7 @@ export function AdminSidebar({
           ...NAV_SECTIONS,
           {
             title: "אישי",
-            items: [
-              { href: "/payroll", label: "שכר מדריכים", icon: Banknote },
-              { href: "/receipts", label: "קבלות מדריכים", icon: ReceiptText },
-            ],
+            items: [{ href: "/payroll", label: "שכר מדריכים", icon: Banknote }],
           },
         ]
       : NAV_SECTIONS;

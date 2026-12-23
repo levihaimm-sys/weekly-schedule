@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 // Un-marking keeps the receipt number, date and source, so a mistaken click loses nothing.
 export async function setReceiptReceived(id: string, received: boolean) {
   const me = await getMe();
-  if (!me?.profile?.is_owner && !me?.profile?.can_view_payroll) {
+  if (!me?.profile?.is_owner) {
     return { error: "אין הרשאה לצפות בעמוד זה" };
   }
 

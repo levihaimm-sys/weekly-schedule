@@ -13,8 +13,8 @@ export default async function ReceiptsPage({
   searchParams: Promise<{ year?: string }>;
 }) {
   const me = await getMe();
-  const isOwner = !!me?.profile?.is_owner;
-  if (!isOwner && !me?.profile?.can_view_payroll) redirect("/dashboard");
+  // Owner only for now, not can_view_payroll.
+  if (!me?.profile?.is_owner) redirect("/dashboard");
 
   // Salaries are paid the month after, so January still opens on the previous year.
   const now = new Date();
@@ -26,7 +26,6 @@ export default async function ReceiptsPage({
     ? requested
     : Math.max(FIRST_YEAR, lastWorkMonth.getFullYear());
 
-  // Admin client: employment settings are readable by the owner only.
   const admin = createAdminClient();
   const [receiptsRes, employeesRes] = await Promise.all([
     admin
@@ -51,8 +50,6 @@ export default async function ReceiptsPage({
     .map((r) => ({
       ...r,
       amount_paid: Number(r.amount_paid),
-      // The links open the owner's own mailboxes, so nobody else can use them.
-      receipt_link: isOwner ? r.receipt_link : null,
     }));
 
   return (
